@@ -123,23 +123,34 @@ const stat = (l, v) => `<div class="col" style="gap:2px"><div class="muted" styl
 const fmtSpan = (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`);
 const resetsIn = (ts) => { const s = ts - Date.now() / 1000; return s <= 0 ? "resetting" : `resets in ${fmtSpan(Math.floor(s))}`; };
 
+const tile = (label, value, sub = "") => `<div class="tile"><div class="tl">${esc(label)}</div><div class="tv">${esc(String(value))}</div>${sub ? `<div class="ts">${esc(sub)}</div>` : ""}</div>`;
+const limitRow = (l) => { const pct = Math.max(0, Math.min(100, l.pct)), c = pct >= 90 ? "var(--danger)" : pct >= 75 ? "var(--warn)" : "var(--accent)"; return `<div class="lim"><div class="row" style="justify-content:space-between;gap:8px"><span>${esc(l.name)} limit</span><b style="color:${c}">${Math.round(l.pct)}%</b></div><div class="bar5 big"><i style="width:${Math.max(2, pct)}%;--c:${c}"></i></div><div class="faint" style="font-size:11px">${esc(resetsIn(l.resets))}</div></div>`; };
+const DAY = ["S", "M", "T", "W", "T", "F", "S"];
+function chart(p, now) {
+  const today = Math.floor(now / 86400000), vals = [];
+  for (let d = today - 13; d <= today; d++) { const t = p.days[d]; vals.push([d, t ? t.input + t.output : 0, t ? t.req : 0]); }
+  const m = Math.max(1, ...vals.map((v) => v[1]));
+  return `<div class="chart">${vals.map(([d, v, req]) => `<div class="cb${d === today ? " today" : ""}" title="${new Date(d * 86400000).toUTCString().slice(0, 11)} · ${fmtTokens(v)} tokens · ${req} requests"><i style="height:${Math.max(2, (v / m) * 100)}%"></i><span>${DAY[new Date(d * 86400000).getUTCDay()]}</span></div>`).join("")}</div>`;
+}
 function usagePopup(s, wrap) {
-  const st = s?.stats, now = Date.now(), rep = S.usageRep;
-  const sess = st ? `<div class="card" style="gap:12px"><b>This session</b><div class="row" style="gap:24px;flex-wrap:wrap">${stat("Runs", st.runs)}${stat("Tokens in", fmtTokens(st.input))}${stat("Cached", fmtTokens(st.cached))}${stat("Tokens out", fmtTokens(st.output))}${st.hasCost ? stat("Cost", `$${st.cost.toFixed(2)}`) : ""}${st.ms ? stat("Agent time", fmtSpan(Math.floor(st.ms / 1000))) : ""}</div>
-    ${st.limits.map((l) => barRow(`${l.name} limit`, l.pct, resetsIn(l.resets))).join("")}
-    ${Object.entries(s.byPerson).length ? `<div class="col" style="gap:4px"><div class="label">By person</div>${Object.entries(s.byPerson).map(([n, p]) => `<div class="row" style="justify-content:space-between;font-size:13px"><span>${esc(n)}</span><span class="muted">${p.runs} run${p.runs === 1 ? "" : "s"} · ${fmtTokens(p.tokens)}${p.cost ? ` · $${p.cost.toFixed(2)}` : ""}</span></div>`).join("")}</div>` : ""}</div>` : "";
-  const agents = AGENTS.map((a) => {
-    const p = rep?.[a]; if (!p) return "";
-    const w = spanSum(p, 7, now), m = spanSum(p, 30, now);
-    return `<div class="card" style="gap:12px"><div class="row" style="gap:8px">${logo(a, 18)}<b>${capital(a)}</b><span class="faint" style="font-size:12px">${p.files} logs on this computer</span></div>
-      <div class="row" style="gap:24px;flex-wrap:wrap">${stat("7 days", fmtTokens(w.tokens))}${stat("30 days", fmtTokens(m.tokens))}${stat("Requests (30d)", m.req)}</div>${spark(lastDays(p, 14, now))}
-      ${(p.limits || []).map((l) => barRow(`${l.name} limit`, l.pct, resetsIn(l.resets))).join("")}</div>`;
-  }).join("");
+  const st = s?.stats, now = Date.now(), rep = S.usageRep, tab = S.usageTab && AGENTS.includes(S.usageTab) ? S.usageTab : s?.j.agent || "claude";
+  let session = "";
+  if (st) {
+    const people = Object.entries(s.byPerson), total = Math.max(1, ...people.map(([, p]) => p.tokens));
+    session = `<section class="usec"><div class="uh"><b>This session</b><span class="faint">${capital(s.j.agent)}</span></div>
+      <div class="tiles">${tile("Cost", st.hasCost ? `$${st.cost.toFixed(2)}` : "n/a", st.hasCost ? "reported by the agent" : "not reported")}${tile("Tokens", fmtTokens(st.input + st.output), `${fmtTokens(st.input)} in · ${fmtTokens(st.output)} out`)}${tile("Cached", fmtTokens(st.cached), "re-read, cheaper")}${tile("Runs", st.runs, st.ms ? `${fmtSpan(Math.floor(st.ms / 1000))} of agent time` : "")}</div>
+      ${st.limits.length ? `<div class="lims">${st.limits.map(limitRow).join("")}</div>` : ""}
+      ${people.length ? `<div class="ppl"><div class="label">By person</div>${people.map(([n, p]) => `<div class="prow"><span class="trunc">${esc(n.replace(/ \(owner\)$/, ""))}</span><div class="bar5 big"><i style="width:${Math.max(3, (p.tokens / total) * 100)}%;--c:var(--accent)"></i></div><span class="muted">${fmtTokens(p.tokens)}${p.cost ? ` · $${p.cost.toFixed(2)}` : ""}</span></div>`).join("")}</div>` : ""}</section>`;
+  }
+  const p = rep?.[tab], w = p && spanSum(p, 7, now), m = p && spanSum(p, 30, now);
+  const agentSec = `<section class="usec"><div class="uh"><b>Across everything on this computer</b><span class="faint">${p ? `${p.files} logs read` : ""}</span></div>
+    ${seg("usage-tab", AGENTS.map((a) => [a, capital(a)]), tab)}
+    ${p ? `<div class="tiles three">${tile("Last 7 days", fmtTokens(w.tokens), `${w.req} requests`)}${tile("Last 30 days", fmtTokens(m.tokens), `${m.req} requests`)}${tile("Daily average", fmtTokens(Math.round(m.tokens / 30)), "over 30 days")}</div>${chart(p, now)}${(p.limits || []).length ? `<div class="lims">${p.limits.map(limitRow).join("")}</div>` : ""}`
+      : `<div class="muted" style="padding:16px 0">${S.scanning ? "Reading your agents' logs…" : "No usage found yet."}</div>`}</section>`;
   const b = S.budget;
-  const budget = `<div class="card" style="gap:12px"><b>Spend limit per session</b><div class="muted" style="font-size:12px">Warns when a session reaches the limit, or stops the agent. 0 means no limit.</div>
-    <div class="row" style="gap:12px;flex-wrap:wrap">${seg("budget-unit", [["usd", "Dollars"], ["pct", "% of plan"]], b.percent ? "pct" : "usd")}<input class="input" id="budget-limit" data-bind="budgetLimit" value="${b.limit || ""}" placeholder="0" style="width:100px;height:32px"></div>
-    <label class="row" style="gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" data-act="budget-stop" ${b.stop ? "checked" : ""}> Stop the agent at the limit</label></div>`;
-  return wrap(560, `<div class="pad" style="gap:16px"><div class="row"><b class="grow" style="font:600 18px var(--display)">Usage</b>${btn("quiet", "usage-rescan", S.scanning ? "Reading logs…" : "Refresh", { dis: S.scanning })}</div>${sess}${S.scanning && !rep ? `<div class="muted">Reading your agents' logs…</div>` : agents}${budget}</div>`);
+  const budget = `<section class="usec"><div class="uh"><b>Spend limit per session</b></div><div class="row" style="gap:12px;flex-wrap:wrap"><div class="muted grow" style="font-size:12px;min-width:220px">Warns when a session reaches the limit, or stops the agent. 0 means no limit.</div>${seg("budget-unit", [["usd", "Dollars"], ["pct", "% of plan"]], b.percent ? "pct" : "usd")}<input class="input" id="budget-limit" data-bind="budgetLimit" value="${b.limit || ""}" placeholder="0" style="width:90px;height:32px"></div>
+    <label class="row" style="gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" data-act="budget-stop" ${b.stop ? "checked" : ""}> Stop the agent at the limit</label></section>`;
+  return wrap(760, `<div class="uhead"><b style="font:700 20px var(--display)">Usage</b><span class="grow"></span>${btn("quiet", "usage-rescan", S.scanning ? "Reading logs…" : "Refresh", { dis: S.scanning, style: "height:30px" })}${btn("ghost icon", "popup-close-btn", "", { icon: "x-mark", title: "Close" })}</div><div class="ubody">${session}${agentSec}${budget}</div>`);
 }
 
 function toolsPopup(s, wrap) {
@@ -170,6 +181,12 @@ function controlsPopup(s, wrap) {
   const a = s.j.agent, c = S.cfg[a] || { dirs: [], notes: "", timeout: 10, turns: 0, plan: false };
   return wrap(420, `<div class="pad" style="gap:12px"><b style="font:600 16px var(--display)">${capital(a)} controls</b>
     <div class="col" style="gap:6px"><div class="label">Agent access</div>${seg("sess-access", LEVELS, s.access)}<div class="muted" style="font-size:12px">${levelNote(s.access)}</div></div>
+    <div class="hr"></div><div class="col" style="gap:10px"><div class="label">Agent output</div>
+      <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">Scrolling</div>${seg("pref-scroll", [["auto", "Automatic"], ["manual", "Manual"]], S.prefs.autoScroll ? "auto" : "manual")}<div class="muted" style="font-size:12px">Automatic follows the agent as it writes. Manual stays where you scrolled.</div></div>
+      <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">File changes</div>${seg("pref-review", [["auto", "Automatic"], ["manual", "Manual review"]], S.prefs.review)}<div class="muted" style="font-size:12px">Manual holds the next prompt until you Keep all or Undo all.</div></div>
+      <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">Agent actions</div>${seg("pref-actions", [["auto", "Automatic"], ["manual", "Ask me first"]], S.prefs.actions)}<div class="muted" style="font-size:12px">${a === "claude" ? "Ask me first lets the agent read, and asks before it edits files or runs commands." : "Asking before actions works with Claude only."}</div></div></div>
+    ${s.j.role === "owner" && s.j.mode === "host" ? `<div class="hr"></div><label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-act="pref-auto-approve" ${S.prefs.autoApprove ? "checked" : ""}><span><b style="font-size:13px">Auto-approve teammates</b><div class="muted" style="font-size:12px">Teammates' prompts run without waiting for you.</div></span></label>` : ""}
+    <div class="hr"></div>
     <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-act="cfg-plan" ${c.plan ? "checked" : ""}><span><b style="font-size:13px">Plan only</b><div class="muted" style="font-size:12px">Reads and thinks, changes nothing.</div></span></label>
     <div class="row" style="gap:12px">${a === "claude" ? `<div class="field grow"><div class="label">Max turns (0 = no limit)</div><input class="input" data-bind="cfgTurns" value="${c.turns || 0}" style="height:32px"></div>` : ""}<div class="field grow"><div class="label">Time limit (minutes)</div><input class="input" data-bind="cfgTimeout" value="${c.timeout}" style="height:32px"></div></div>
     <div class="col" style="gap:6px"><div class="label">Extra folders the agent may see</div>${c.dirs.map((d, i) => `<div class="row" style="gap:8px"><span class="trunc grow" style="font:12px var(--mono)">${esc(d)}</span><span class="x" data-act="cfg-dir-remove" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}${btn("quiet", "cfg-dir-add", "Add folder", { style: "align-self:flex-start" })}</div>
@@ -284,6 +301,7 @@ function persistIndex(sid) {
 /** Extra per-event work: usage attribution, budget, review state, notifications, search index, carry-over. */
 function onEventExtra(sid, s, e) {
   switch (e.type) {
+    case "proposal": autoApprove(s); break;
     case "user": s.lastWho = e.who || ""; s.runStart = Date.now(); break;
     case "usage": if (e.usage) {
       const who = s.lastWho || "Unknown", p = (s.byPerson[who] ||= { runs: 0, tokens: 0, cost: 0 });
@@ -298,7 +316,7 @@ function onEventExtra(sid, s, e) {
     case "files": refreshReview(sid); break;
     case "catalog": s.catalog = e.catalog; break;
     case "done": case "error":
-      refreshReview(sid); persistIndex(sid);
+      refreshReview(sid); persistIndex(sid); autoApprove(s);
       if (s.runStart && Date.now() - s.runStart > 4000 && (!S.focused || sid !== S.cur)) notify("manybots", e.type === "error" ? `${capital(s.j.agent)} hit an error: ${e.text || ""}` : `${capital(s.j.agent)} finished`);
       s.runStart = 0; break;
     case "archive": persistIndex(sid); break;
@@ -317,6 +335,8 @@ function onOpen(s) {
   loadCfg(a).then(schedule);
   if (s.j.role !== "viewer") mb.catalog(s.j.id).then((c) => { s.localCat = c; schedule(); }).catch(() => {});
   refreshReview(s.j.id);
+  mb.setManual(s.j.id, S.prefs.actions === "manual").catch(() => {});
+  autoApprove(s);
 }
 
 // Slash / skill picker and @-people picker.
@@ -333,6 +353,45 @@ function suggestions(s) {
   return people(s).filter((p) => p.toLowerCase().startsWith(q) && p.toLowerCase() !== q).slice(0, 6).map((p) => [`@${p}`, p === s.j.agent ? "the agent" : "teammate"]);
 }
 
+
+// ---- teammates' prompts, agent actions, link clocks ----------------------------------------------------------------------------------
+const approve = (sid, p) => mb.control(sid, "approve", p.mid, p.id).catch((e) => { S.err = errMsg(e); schedule(); });
+/** Owner has auto-approve on: run teammates' prompts as they arrive, one at a time (the agent runs one prompt at once). */
+function autoApprove(s) {
+  if (!S.prefs.autoApprove || s.j.role !== "owner" || s.j.mode !== "host" || s.archived || s.busy) return;
+  const next = s.proposals.shift(); if (next) { s.pendingId = next.id; approve(s.j.id, next); }
+}
+const allowEntry = (d) => (d.tool === "Bash" && d.input.command ? `Bash(${d.input.command})` : d.tool);
+const describeDenial = (d) => (d.tool === "Bash" ? `run \`${d.input.command || ""}\`` : d.input.file_path ? `${d.tool === "Write" ? "write" : "edit"} ${d.input.file_path}` : `use ${d.tool}`);
+function approvalRow(s, l, i, readonly) {
+  const list = l.denials.map((d) => `<div class="muted" style="font:12px var(--mono)">${esc(describeDenial(d))}</div>`).join("");
+  const state = l.state === "ask" && !readonly ? `<div class="row" style="gap:8px">${btn("primary", "allow-actions", "Allow and continue", { data: ` data-i="${i}"`, style: "height:28px" })}${btn("quiet", "deny-actions", "Deny", { data: ` data-i="${i}"`, style: "height:28px" })}</div>` : `<span class="faint" style="font:12px var(--ui)">${l.state === "allowed" ? "Allowed" : l.state === "denied" ? "Denied" : "Waiting for the owner"}</span>`;
+  return `<div class="proposal" style="margin-left:40px"><b style="font:500 13px var(--ui)">${capital(s.j.agent)} needs your OK to:</b>${list}${state}</div>`;
+}
+const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return `${h ? h + ":" + String(m).padStart(2, "0") : m}:${String(s % 60).padStart(2, "0")}`; };
+const linkLine = (l, name) => (!l ? "" : !l.at ? `<div class="faint" style="font-size:11px">${name}: active until you revoke it</div>` : l.at > Date.now() ? `<div class="faint" style="font-size:11px">${name} expires in <span data-at="${l.at}" style="font-variant-numeric:tabular-nums;color:var(--fg)">${fmtClock(l.at - Date.now())}</span></div>` : `<div class="faint" style="font-size:11px">${name} has expired</div>`);
+/** The soonest link that still counts down. Links set to "until revoked" have no clock. */
+function soonest(s) { const live = Object.values(s.links || {}).filter((x) => x.at && x.at > Date.now()); return live.length ? Math.min(...live.map((x) => x.at)) : 0; }
+function linkClock(s) {
+  const at = soonest(s); if (!at) return "";
+  return `<span class="linkclock" title="Teammate link expires" data-at="${at}">${icon("link")}<b>${fmtClock(at - Date.now())}</b></span>`;
+}
+/** Once a second: update clocks in place, and redraw once when one runs out. */
+function tickClocks() {
+  let expired = false;
+  document.querySelectorAll("[data-at]").forEach((el) => {
+    const left = +el.dataset.at - Date.now();
+    if (left <= 0) expired = true; else { const b = el.querySelector("b"); if (b) b.textContent = fmtClock(left); else el.textContent = fmtClock(left); }
+  });
+  if (expired) render();
+}
+function setPref(k, v) {
+  S.prefs[k] = v; mb.prefsSet(S.prefs);
+  if (k === "actions") for (const s of S.sessions.values()) mb.setManual(s.j.id, v === "manual").catch(() => {});
+  if (k === "autoApprove" && v) for (const s of S.sessions.values()) autoApprove(s);
+  render();
+}
+
 // ---- actions -------------------------------------------------------------------------------------------------------------------------
 const doSave = async () => {
   const ed = S.files.ed; if (!ed) return;
@@ -340,6 +399,17 @@ const doSave = async () => {
   render();
 };
 Object.assign(acts, {
+  "popup-close-btn": () => { S.popup = null; render(); },
+  "pref-auto-approve": (d, ev) => setPref("autoApprove", ev.target.checked),
+  "pref-set": (d) => setPref(d.key, d.value === "true" ? true : d.value === "false" ? false : d.value),
+  "keep-all": async () => { const s = sess(); for (const p of [...s.canReview]) { await mb.undoKeep(S.cur, p); s.verdict[p] = true; } refreshReview(S.cur); render(); },
+  "allow-actions": async (d) => {
+    const s = sess(), l = s.lines[+d.i]; if (!l) return;
+    const entries = l.denials.map(allowEntry); l.state = "allowed";
+    try { await mb.allowTools(s.j.id, entries); await mb.prompt(s.j.id, `Approved. You may now: ${l.denials.map(describeDenial).join("; ")}. Continue with the task.`); } catch (e) { S.err = errMsg(e); }
+    render();
+  },
+  "deny-actions": (d) => { const l = sess().lines[+d.i]; if (l) l.state = "denied"; render(); },
   "toggle-files": () => { S.ui.files = !S.ui.files; if (S.ui.files) resetFiles(); render(); },
   "toggle-term": () => { S.ui.term = !S.ui.term; render(); },
   "toggle-browser": () => { S.ui.browser = !S.ui.browser; if (S.ui.browser) mb.browserOpen(S.browser.url || "https://duckduckgo.com"); else mb.browserClose(); render(); },
@@ -387,6 +457,10 @@ Object.assign(acts, {
 const seg0 = acts.seg;
 acts.seg = (d) => {
   const s = sess();
+  if (d.id === "usage-tab") { S.usageTab = d.key; return render(); }
+  if (d.id === "pref-review") return setPref("review", d.key);
+  if (d.id === "pref-actions") return setPref("actions", d.key);
+  if (d.id === "pref-scroll") return setPref("autoScroll", d.key === "auto");
   if (d.id === "budget-unit") { S.budget.percent = d.key === "pct"; mb.budgetSet(S.budget); return render(); }
   if (d.id === "tools-tab") { S.toolsTab = d.key; return render(); }
   if (d.id === "effort" && s) return setCfg(s.j.agent, { effort: d.key });

@@ -14,6 +14,9 @@ const used = (b, cost, pct) => (b.percent ? pct : cost);
 const exceeded = (b, cost, pct) => { const u = used(b, cost, pct); return b.limit > 0 && u != null && u >= b.limit; };
 const unit = (b, v) => (b.percent ? `${v.toFixed(0)}%` : `$${v.toFixed(2)}`);
 
+// How agent output and teammate prompts are handled. Defaults keep the old behaviour: owner approves, transcript follows output.
+const prefs = { load: () => ({ autoApprove: false, autoScroll: true, review: "auto", actions: "auto", ...read("prefs.json", {}) }), save: (p) => write("prefs.json", p) };
+
 const prompts = () => read("prompts.json", []);
 const savePrompts = (v) => write("prompts.json", v);
 /** Templates may use {{clipboard}} and {{folder}}. */
@@ -24,4 +27,4 @@ const loadIndex = () => read("index.json", {});
 const saveIndex = (m) => write("index.json", m);
 const clip = (s) => (s.length > INDEX_MAX ? s.slice(-INDEX_MAX) : s);
 
-module.exports = { budget, used, exceeded, unit, prompts, savePrompts, fill, loadIndex, saveIndex, clip };
+module.exports = { prefs, budget, used, exceeded, unit, prompts, savePrompts, fill, loadIndex, saveIndex, clip };

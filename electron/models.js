@@ -3,7 +3,6 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFile } = require("child_process");
 const agent = require("./agent-bin");
 
 const file = path.join(os.homedir(), ".manybots", "models.json");
@@ -55,7 +54,7 @@ async function options(a) {
   if (a === "codex") return codexCache().sort((x, y) => (x.priority ?? 999) - (y.priority ?? 999)).filter((m) => m.slug).map((m) =>
     mk(m.slug, `${m.display_name || m.slug}${m.visibility === "hide" ? " (internal)" : ""}`, (m.supported_reasoning_levels || []).map((e) => e.effort).filter(Boolean), m.context_window ?? null));
   const bin = agent.find("antigravity"); if (!bin) return [];
-  const out = await new Promise((res) => execFile(bin, ["models"], { timeout: 15000 }, (_e, o) => res(o || "")));
+  const out = await new Promise((res) => { try { agent.execBin(bin, ["models"], { timeout: 15000 }, (_e, o) => res(o || "")); } catch { res(""); } });
   return out.split("\n").map((l) => l.trim().replace(/^[-* ]+/, "").split(/\s+/)[0]).filter((t) => t && t.length < 60 && /^[A-Za-z0-9\-_.:/]+$/.test(t) && /[\d-]/.test(t)).map((t) => mk(t, t));
 }
 

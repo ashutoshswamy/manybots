@@ -40,3 +40,25 @@ test("codes come from deep links or paste", () => {
   assert.equal(codeOf("https://example.com/x"), null);
   assert.equal(codeOf(""), null);
 });
+
+test("manual mode runs only read tools and names what it allowed", () => {
+  const a = buildArgs("claude", "p", "files", null, { plan: false, manual: true, allow: ["Edit", "Bash(npm test)"], dirs: [], turns: 0, notes: "", model: "", effort: "" });
+  const i = a.indexOf("--allowedTools");
+  assert.deepEqual(a.slice(i + 1, i + 6), ["Read", "Glob", "Grep", "Edit", "Bash(npm test)"]);
+  assert.equal(a[a.indexOf("--permission-mode") + 1], "default");
+  const auto = buildArgs("claude", "p", "files", null, { plan: false, manual: false, allow: [], dirs: [], turns: 0, notes: "", model: "", effort: "" });
+  assert.equal(auto[auto.indexOf("--permission-mode") + 1], "acceptEdits");
+});
+
+test("windows .cmd launchers go through cmd.exe with quoted arguments", () => {
+  const { launch } = require("../agent-bin");
+  const real = process.platform;
+  Object.defineProperty(process, "platform", { value: "win32" });
+  try {
+    const [file, args, opts] = launch("C:\\n\\codex.cmd", ["exec", "a b"]);
+    assert.match(file, /cmd/i);
+    assert.deepEqual(args.slice(0, 3), ["/d", "/s", "/c"]);
+    assert.ok(args[3].includes('"a b"') && opts.windowsVerbatimArguments);
+    assert.equal(launch("C:\\n\\claude.exe", ["x"])[0], "C:\\n\\claude.exe");
+  } finally { Object.defineProperty(process, "platform", { value: real }); }
+});

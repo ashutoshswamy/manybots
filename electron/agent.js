@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const readline = require("readline");
 
-const { find, check } = require("./agent-bin");
+const { find, check, spawnBin } = require("./agent-bin");
 const models = require("./models");
 
 // How much of the machine the agent may touch. Chosen by the machine's owner, never by guests.
@@ -44,7 +44,10 @@ function buildArgs(agent, prompt, access, aid, cfg = models.settings(agent)) {
   if (agent === "claude") {
     a = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
     if (cfg.plan) a.push("--permission-mode", "plan");
-    else {
+    else if (cfg.manual) {
+      // Manual approval: read-only tools run, everything else is denied and reported so the owner can allow it.
+      a.push("--permission-mode", "default", "--allowedTools", "Read", "Glob", "Grep", ...(access === "web" ? ["WebSearch", "WebFetch"] : []), ...cfg.allow);
+    } else {
       a.push("--permission-mode", access === "everything" ? "bypassPermissions" : "acceptEdits");
       if (access !== "everything") a.push("--allowedTools", CLAUDE_TOOLS[access] || CLAUDE_TOOLS.files);
     }
@@ -77,16 +80,16 @@ function buildArgs(agent, prompt, access, aid, cfg = models.settings(agent)) {
  * Runs one prompt. `emit({text}|{tool}|{usage})` streams output; `state.aid` is the agent's own session id for resuming.
  * Resolves on success, rejects with a message. `signal` aborts (the child is killed).
  */
-async function run({ agent, cwd, prompt, access = "files", state, emit, signal }) {
+async function run({ agent, cwd, prompt, access = "files", state, emit, signal, manual = false, allow = [] }) {
   let timeoutMin;
   const bin = find(agent);
   if (!bin) throw new Error(`${agent} not installed`);
   cwd = fs.realpathSync(cwd);
-  const cfg = models.settings(agent);
+  const cfg = { ...models.settings(agent), manual: manual && agent === "claude", allow };
   // Standing instructions: Claude has a flag for them, the others get them in front of the prompt.
   if (cfg.notes && agent !== "claude") prompt = `${cfg.notes}\n\n${prompt}`;
   timeoutMin = models.timeoutMin();
-  const child = spawn(bin, buildArgs(agent, prompt, access, state.aid, cfg), { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
+  const child = spawnBin(bin, buildArgs(agent, prompt, access, state.aid, cfg), { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
   const started = Date.now();
   let stderr = "";
   child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
@@ -140,6 +143,8 @@ async function run({ agent, cwd, prompt, access = "files", state, emit, signal }
         cost: m.total_cost_usd ?? null, ms: m.duration_ms ?? null, model: Object.keys(mu)[0] ?? null, limits,
         ctx: lastCtx, ctx_max: Object.values(mu).find((v) => v.contextWindow)?.contextWindow ?? null,
       } });
+      if (Array.isArray(m.permission_denials) && m.permission_denials.length)
+        emit({ denials: m.permission_denials.map((d) => ({ tool: d.tool_name, input: d.tool_input || {} })) });
       if (m.is_error) failure = m.result || "claude failed";
     }
   }

@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { spawn, execFile } = require("child_process");
-const { find } = require("./agent-bin");
+const { find, spawnBin, execBin } = require("./agent-bin");
 
 const home = os.homedir();
 const subdirs = (p) => { try { return fs.readdirSync(p, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(p, e.name)); } catch { return []; } };
@@ -70,7 +70,7 @@ const toolGroup = (n) => {
 function claudeInit(cwd) {
   const bin = find("claude"); if (!bin) return Promise.resolve(null);
   return new Promise((res) => {
-    const c = spawn(bin, ["-p", "x", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"], { cwd, stdio: ["ignore", "pipe", "ignore"] });
+    const c = spawnBin(bin, ["-p", "x", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits"], { cwd, stdio: ["ignore", "pipe", "ignore"] });
     let buf = "", done = false;
     const end = (v) => { if (!done) { done = true; clearTimeout(t); c.kill(); res(v); } };
     const t = setTimeout(() => end(null), 25000);
@@ -84,7 +84,7 @@ function claudeInit(cwd) {
     c.on("error", () => end(null)); c.on("close", () => end(null));
   });
 }
-const run = (bin, args) => new Promise((res) => execFile(bin, args, { timeout: 15000 }, (_e, o) => res(o || "")));
+const run = (bin, args) => new Promise((res) => { try { execBin(bin, args, { timeout: 15000 }, (_e, o) => res(o || "")); } catch { res(""); } });
 
 async function discover(agent, cwd) {
   const onDisk = scan(agent);

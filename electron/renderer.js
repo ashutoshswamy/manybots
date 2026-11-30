@@ -34,7 +34,7 @@ const S = {
   acct: null, theme: { family: "manybots", mode: "system" }, server: "", history: [], platform: "", version: "",
   agents: {}, welcome: true, homeTab: "start", agent: "claude", mode: "host", folder: null, access: "files",
   link: "", name: "", code: "", hsearch: "", confirmClear: false, err: "", busyAuth: false,
-  carry: null, loggingIn: {}, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
+  carry: null, loggingIn: {}, prefs: { autoApprove: false, autoScroll: true, review: "auto", actions: "auto" }, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
 };
 const sess = () => S.sessions.get(S.cur);
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -172,9 +172,11 @@ function homeView() {
 }
 
 // ---- session --------------------------------------------------------------------------------------------------------------------------
+const loadLinks = (sid) => { try { return JSON.parse(localStorage.getItem(`mb-links-${sid}`)) || {}; } catch { return {}; } };
+const saveLinks = (s) => localStorage.setItem(`mb-links-${s.j.id}`, JSON.stringify(s.links));
 const newSess = (j, name) => ({ j, me: name || S.acct?.name || "", lines: [], busy: false, archived: false, room: { watchers: 0, busy: false, runner: j.role === "owner" ? j.mid : "", members: [] },
   members: [], images: {}, proposals: [], open: new Set(), queue: [], verdict: {}, invRole: "editor", copied: false, shared: false, confirmShare: false,
-  stats: { runs: 0, input: 0, cached: 0, output: 0, ms: 0, cost: 0, hasCost: false, limits: [], ctx: null, ctxMax: null }, folder: null, access: "files", draft: "", sel: 0, willing: false, attach: [], canReview: new Set(), undoable: false, catalog: null, warned: false, runStart: 0, byPerson: {}, lastWho: "" });
+  stats: { runs: 0, input: 0, cached: 0, output: 0, ms: 0, cost: 0, hasCost: false, limits: [], ctx: null, ctxMax: null }, folder: null, access: "files", draft: "", sel: 0, willing: false, attach: [], canReview: new Set(), undoable: false, catalog: null, pending: [], links: loadLinks(j.id), warned: false, runStart: 0, byPerson: {}, lastWho: "" });
 
 function addUsage(st, u) {
   st.runs++; st.input += u.input || 0; st.cached += u.cached || 0; st.output += u.output || 0; st.ms += u.ms || 0;
@@ -258,6 +260,7 @@ function logHtml(s, opts = {}) {
     if (l.k === "note") h = `<div class="note">${esc(l.text)}</div>`;
     else if (l.k === "tool") h = toolRow(s, l.t, readonly);
     else if (l.k === "files") h = filesRow(s, l, readonly);
+    else if (l.k === "approval") h = approvalRow(s, l, i, readonly);
     else {
       const mentionsMe = md.mentions(esc(l.text), known, me).includes("mention me");
       if (l.k === "chat") h = `<div class="msg chat ${mentionsMe ? "mine" : ""}">${face(l.who, "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm">${esc(l.who)}</div><div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div></div></div>`;
@@ -289,6 +292,7 @@ function barHtml(s, narrow) {
     <span class="grow"></span>${narrow ? "" : `<div class="row muted" style="gap:8px;padding:0 8px;font-size:12px;flex:none">${dot("#3fb950")}${s.room.members.length} online</div>`}
     ${btn("ghost", "popup", usageLabel(s.stats), { data: ' data-name="usage"' })}
     ${btn("ghost icon", "popup", "", { data: ' data-name="theme"', icon: "swatch", title: "Theme" })}
+    ${owner && !s.archived ? linkClock(s) : ""}
     ${owner && !s.archived ? btn("primary", "popup", "Share", { data: ' data-name="share"', style: "height:30px;margin-left:4px" }) : `<span class="role">${esc(s.j.role)}</span>`}</div>`;
 }
 
@@ -302,6 +306,7 @@ function peopleHtml(s) {
     return `<div class="p">${face(base(p.name), "", imgOf(p.mid))}<span>${esc(base(p.name))} · ${state}</span>${give}</div>`;
   }).join("");
   if (s.room.watchers > 0) ppl += `<span class="muted">${s.room.watchers} watching on the web</span>`;
+  if (owner && s.j.mode === "host") ppl += `<label class="toggle" title="Run teammates' prompts without asking you"><input type="checkbox" data-act="pref-auto-approve" ${S.prefs.autoApprove ? "checked" : ""}><span>Auto-approve teammates</span></label>`;
   if (owner && s.j.mode === "host" && !s.busy && s.room.runner !== s.j.mid) ppl += btn("quiet", "control", "Take back agent", { data: ` data-action="handoff" data-mid="${s.j.mid}"`, style: "height:24px;font-size:12px" });
   if (!owner && !viewer && s.j.mode === "host") {
     const ready = S.agents[a] === "ready";
@@ -322,7 +327,8 @@ function composerHtml(s, narrow) {
   const queue = s.queue.length ? `<div class="queue">${s.queue.map((q, i) => `<div class="row muted" style="gap:8px">Queued: <span class="trunc grow">${esc(q)}</span><span class="x" data-act="unqueue" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
   const canAttach = here && !viewer && (s.j.mode === "local" || owner);
   const chips = s.attach.length ? `<div class="row" style="gap:8px;flex-wrap:wrap">${s.attach.map((p, i) => `<div class="chip">${icon("paper-clip")}<span class="trunc" style="max-width:220px">${esc(p.split(/[\\/]/).pop())}</span><span class="x" data-act="unattach" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
-  return `${picker}<div class="composer">${queue}${chips}<div class="line"><div class="framed"><textarea id="prompt" rows="1" data-bind="draft" placeholder="${viewer ? "Message a teammate with @name" : `Prompt ${a}`}" spellcheck="false">${esc(s.draft)}</textarea></div>
+  const review = S.prefs.review === "manual" && s.canReview.size && !s.busy && here ? `<div class="reviewbar"><span class="grow"><b>${s.canReview.size} file change${s.canReview.size === 1 ? "" : "s"} to review</b> <span class="muted">before the next prompt</span></span>${btn("quiet", "keep-all", "Keep all", { style: "height:28px" })}${btn("quiet", "undo-last", "Undo all", { style: "height:28px" })}</div>` : "";
+  return `${picker}<div class="composer">${review}${queue}${chips}<div class="line"><div class="framed"><textarea id="prompt" rows="1" data-bind="draft" placeholder="${viewer ? "Message a teammate with @name" : `Prompt ${a}`}" spellcheck="false">${esc(s.draft)}</textarea></div>
     ${canAttach ? btn("quiet", "attach", narrow ? "" : "Attach", { icon: narrow ? "paper-clip" : null }) : ""}${btn("quiet", "popup", narrow ? "Tools" : "Commands & tools", { data: ' data-name="tools"' })}${btn("quiet", "popup", "Prompts", { data: ' data-name="prompts"' })}
     ${s.busy && here ? `<button class="btn danger" data-act="stop" style="height:34px">${icon("stop")}Stop</button>` : btn("primary", "send", !owner && !viewer ? "Propose / send" : s.busy ? "Queue" : "Send")}</div>
     <div class="foot"><span class="faint grow" style="min-width:0">${hint}</span>${meter}</div></div>`;
@@ -349,8 +355,8 @@ function popup() {
   const s = sess();
   if (p === "share" && s) return wrap(280, `<div class="pad"><div class="label">Links expire after</div><div class="row" style="flex-wrap:wrap;gap:4px">${LINK_TIMES.map(([m, t]) => `<button class="btn quiet ${S.linkMins === m ? "on" : ""}" data-act="link-mins" data-m="${m}" style="height:26px;font-size:12px;padding:0 8px;${S.linkMins === m ? "background:var(--raised);border-color:var(--accent)" : ""}">${t}</button>`).join("")}</div>
     <div class="faint" style="font-size:11px">Revoke a link any time. A session still ends 24 hours after it starts.</div><div class="hr"></div>
-    <div class="label">Invite a teammate</div>${seg("inv", [["editor", "Can edit"], ["viewer", "Watch only"]], s.invRole)}${btn("quiet", "invite", s.copied ? "Link copied" : "Copy invite link", { style: "justify-content:flex-start" })}<div class="hr"></div>
-    <div class="label">Read-only page</div>${btn("quiet", "share-web", s.shared ? "Browser link copied" : "Copy read-only link", { style: "justify-content:flex-start" })}${s.shared ? btn("quiet", "revoke-web", "Revoke link") : ""}</div>`);
+    <div class="label">Invite a teammate</div>${seg("inv", [["editor", "Can edit"], ["viewer", "Watch only"]], s.invRole)}${btn("quiet", "invite", s.copied ? "Link copied" : "Copy invite link", { style: "justify-content:flex-start" })}${linkLine(s.links.invite, "Invite link")}<div class="hr"></div>
+    <div class="label">Read-only page</div>${btn("quiet", "share-web", s.shared ? "Browser link copied" : "Copy read-only link", { style: "justify-content:flex-start" })}${linkLine(s.links.web, "Read-only link")}${s.shared ? btn("quiet", "revoke-web", "Revoke link") : ""}</div>`);
   return popupMore(p, s, wrap);
 }
 
@@ -371,7 +377,7 @@ function render() {
   for (const id in keep) { const el = document.getElementById(id); if (el && el.value !== keep[id][0]) el.value = keep[id][0]; }
   app.querySelectorAll("[data-scroll]").forEach((el) => {
     const p = scroll[el.dataset.scroll];
-    el.scrollTop = !p ? (el.dataset.scroll === "log" ? el.scrollHeight : 0) : el.dataset.scroll === "log" && p[1] < 80 ? el.scrollHeight : p[0];
+    el.scrollTop = !p ? (el.dataset.scroll === "log" ? el.scrollHeight : 0) : el.dataset.scroll === "log" && p[1] < 80 && S.prefs.autoScroll ? el.scrollHeight : p[0];
   });
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (keep[focusId]) try { el.setSelectionRange(keep[focusId][1], keep[focusId][2]); } catch {} } }
   const ta = document.getElementById("prompt"); if (ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; }
@@ -401,6 +407,7 @@ async function sendPrompt() {
   const hold = !chat && s.busy && s.j.role === "owner";
   if (!chat) {
     if (S.budget.stop && extrasExceeded(s.stats.hasCost ? s.stats.cost : null, s.stats.limits.length ? Math.max(...s.stats.limits.map((l) => l.pct)) : null)) { S.err = "Budget reached. Raise the limit in Usage to keep prompting."; return render(); }
+    if (S.prefs.review === "manual" && s.canReview.size) { S.err = "Review the last run's changes first: Keep all or Undo all."; return render(); }
     if (s.j.role === "viewer") { S.err = "This link is watch-only. Start with @name to message someone."; return render(); }
     if (s.j.mode === "local" && S.agents[s.j.agent] !== "ready") { S.err = `local mode runs ${s.j.agent} on your machine, but it is ${S.agents[s.j.agent] || "still being checked"}`; return render(); }
   }
@@ -479,9 +486,9 @@ const acts = {
   "popup-close": (d, ev, el) => { if (ev.target === el) { S.popup = null; render(); } },
   theme: (d) => { S.theme.family = FAMILIES[+d.i].name; mb.setTheme(S.theme); applyTheme(); render(); },
   "link-mins": (d) => { S.linkMins = +d.m; const s = sess(); if (s) { s.copied = false; s.shared = false; } render(); },
-  invite: async () => { const s = sess(); try { copy(await mb.invite(s.j.id, s.invRole, S.linkMins)); s.copied = true; render(); } catch (e) { fail(e); } },
-  "share-web": async () => { const s = sess(); try { copy(await mb.share(s.j.id, S.linkMins)); s.shared = true; render(); } catch (e) { fail(e); } },
-  "revoke-web": async () => { const s = sess(); try { await mb.revokeShare(s.j.id); s.shared = false; render(); } catch (e) { fail(e); } },
+  invite: async () => { const s = sess(); try { copy(await mb.invite(s.j.id, s.invRole, S.linkMins)); s.copied = true; s.links.invite = { at: S.linkMins ? Date.now() + S.linkMins * 60000 : 0, role: s.invRole }; saveLinks(s); render(); } catch (e) { fail(e); } },
+  "share-web": async () => { const s = sess(); try { copy(await mb.share(s.j.id, S.linkMins)); s.shared = true; s.links.web = { at: S.linkMins ? Date.now() + S.linkMins * 60000 : 0 }; saveLinks(s); render(); } catch (e) { fail(e); } },
+  "revoke-web": async () => { const s = sess(); try { await mb.revokeShare(s.j.id); s.shared = false; delete s.links.web; saveLinks(s); render(); } catch (e) { fail(e); } },
   control: (d) => { mb.control(sess().j.id, d.action, d.mid, d.id || "").catch(fail); },
   volunteer: () => { const s = sess(); if (s.willing || S.agents[s.j.agent] === "ready") { s.willing = !s.willing; mb.willing(s.j.id, s.willing); render(); } },
   tool: (d) => { const s = sess(); s.open.has(d.id) ? s.open.delete(d.id) : s.open.add(d.id); render(); },

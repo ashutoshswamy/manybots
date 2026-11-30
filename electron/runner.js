@@ -74,11 +74,12 @@ async function runJob(api, agentName, prompt, ctx) {
     if (o.text) buf += o.text;
     else if (o.tool) { await flush(); await api.tool(o.tool).catch(() => {}); }
     else if (o.usage) { await flush(); await api.usage(o.usage).catch(() => {}); }
+    else if (o.denials) ctx.onDenials?.(o.denials);
   }); };
 
   let error = null;
   try {
-    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal });
+    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal, manual: ctx.manual?.(), allow: ctx.allow?.() });
   } catch (e) { error = e.name === "AbortError" ? null : String(e.message || e); }
   clearInterval(beat); clearInterval(tick);
   await q; await flush();

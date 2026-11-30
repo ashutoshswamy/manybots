@@ -33,8 +33,8 @@ function open(joined, server, name, opts = {}) {
   if (sessions.has(joined.id)) return joined.id;
   if (sessions.size >= MAX_TABS) throw new Error("Eight sessions are open. Close a tab first.");
   const api = new relay.Api(server, joined);
-  const ctx = { folder: () => s.folder, access: () => s.access, willing: () => s.willing };
-  const s = { api, joined, ctx, folder: opts.folder || null, access: opts.access || "files", willing: false, typed: 0 };
+  const ctx = { folder: () => s.folder, access: () => s.access, willing: () => s.willing, manual: () => s.manual, allow: () => s.allow, onDenials: (d) => send("approval", joined.id, d) };
+  const s = { api, joined, ctx, folder: opts.folder || null, access: opts.access || "files", willing: false, typed: 0, manual: false, allow: [] };
   s.stop = runner.sessionLoop(api, joined, ctx, (ev) => {
     if (ev.type === "user" && ev.text) hist = history.setTitle(hist, joined.id, ev.text);
     if (ev.type === "gone") { hist = history.remove(hist, joined.id); }
@@ -71,7 +71,7 @@ handle("boot", () => ({
   account: publicAccount(), theme: history.loadTheme(), history: hist.map(({ joined, ...e }) => ({ ...e, joined: { ...joined, token: undefined } })),
   server: account?.server || DEFAULT_SERVER, platform: process.platform, version: app.getVersion(),
 }));
-handle("agents", async () => Object.fromEntries(await Promise.all(AGENTS.map(async (a) => [a, await agent.check(a)]))));
+handle("agents", async () => Object.fromEntries(await Promise.all(AGENTS.map(async (a) => [a, await agent.check(a).catch(() => "not logged in")]))));
 // Sign in to an agent CLI: its own login opens the browser page. Antigravity has no such command, so it needs a terminal.
 const logins = new Map();
 handle("agent-login", (a) => {
@@ -79,7 +79,7 @@ handle("agent-login", (a) => {
   const bin = agent.find(a); if (!bin) throw new Error(`${a} is not installed`);
   if (logins.has(a)) return "running";
   const dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
-  const c = require("child_process").spawn(bin, a === "claude" ? ["auth", "login"] : ["login"], { stdio: "ignore", env: { ...process.env, PATH: [process.env.PATH, ...dirs].filter(Boolean).join(path.delimiter) } });
+  const c = require("./agent-bin").spawnBin(bin, a === "claude" ? ["auth", "login"] : ["login"], { stdio: "ignore", env: { ...process.env, PATH: [process.env.PATH, ...dirs].filter(Boolean).join(path.delimiter) } });
   const done = () => { clearTimeout(t); if (logins.delete(a)) send("agent-login-done", a); };
   const t = setTimeout(() => c.kill(), 5 * 60000);
   c.on("exit", done); c.on("error", done);
@@ -146,6 +146,9 @@ handle("revoke-share", async (sid) => {
   if (!r.ok) throw new Error(await r.text());
 });
 handle("control", (sid, action, mid, id) => live(sid).api.post("control", { action, mid, id }));
+// Manual approval of agent actions (Claude): what the owner allowed so far is kept for the session.
+handle("set-manual", (sid, on) => { const s = live(sid); s.manual = !!on; if (!on) s.allow = []; });
+handle("allow-tools", (sid, entries) => { const s = live(sid); s.allow = [...new Set([...s.allow, ...entries.filter((e) => typeof e === "string" && e.length < 500)])]; });
 handle("set-access", (sid, a) => { if (["files", "web", "everything"].includes(a)) { live(sid).access = a; republish(sid); } });
 handle("pick-folder", async (sid) => {
   const r = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
@@ -184,6 +187,8 @@ handle("undo-has", (sid) => undo.hasLast(sid));
 
 // ---- usage, budget, saved prompts ----
 handle("usage-scan", () => providers.scan());
+handle("prefs-get", () => extras.prefs.load());
+handle("prefs-set", (p) => extras.prefs.save(p));
 handle("budget-get", () => extras.budget.load());
 handle("budget-set", (b) => extras.budget.save(b));
 handle("prompts-get", () => extras.prompts());
