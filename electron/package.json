@@ -1,0 +1,46 @@
+{
+  "name": "manybots",
+  "productName": "manybots",
+  "version": "0.1.0",
+  "description": "Work with coding agents together",
+  "author": { "name": "manybots", "email": "noreply@manybots.online" },
+  "homepage": "https://manybots.online",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --publish never"
+  },
+  "build": {
+    "appId": "dev.manybots.app",
+    "directories": { "buildResources": "build", "output": "dist" },
+    "files": ["*.js", "index.html", "style.css", "!test/**"],
+    "protocols": [{ "name": "manybots links", "schemes": ["manybots"] }],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "target": [{ "target": "dmg", "arch": "arm64" }, { "target": "zip", "arch": "arm64" }],
+      "artifactName": "manybots-macos-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "manybots listens so you can dictate prompts."
+      }
+    },
+    "dmg": { "title": "manybots" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": "x64" }],
+      "artifactName": "manybots-windows-x86_64-setup.${ext}"
+    },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
+    "linux": {
+      "category": "Development",
+      "target": ["deb"],
+      "artifactName": "manybots-linux-${arch}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  }
+}

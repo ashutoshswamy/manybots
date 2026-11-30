@@ -1,0 +1,94 @@
+// Runs prompts addressed to this machine and streams output back to the relay. Port of desktop/src/runner.rs.
+// Not ported yet: per-file text diffs, undo, usage history.
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const agent = require("./agent");
+
+const SKIP = new Set(["node_modules", "target", "dist", "build", "__pycache__", "venv", "out", "coverage"]);
+
+function snapshot(root) {
+  const out = new Map();
+  const walk = (dir, depth) => {
+    if (depth > 12 || out.size > 20000) return;
+    let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!e.name.startsWith(".") && !SKIP.has(e.name)) walk(p, depth + 1); }
+      else if (e.isFile()) { try { const s = fs.statSync(p); out.set(path.relative(root, p), `${s.mtimeMs}:${s.size}`); } catch {} }
+    }
+  };
+  walk(root, 0);
+  return out;
+}
+
+/** Files that differ between two snapshots, whatever the agent used to edit them. */
+function diff(before, after) {
+  const v = [];
+  for (const [p, a] of after) {
+    if (!before.has(p)) v.push({ path: p, kind: "created", diff: "" });
+    else if (before.get(p) !== a) v.push({ path: p, kind: "modified", diff: "" });
+  }
+  for (const p of before.keys()) if (!after.has(p)) v.push({ path: p, kind: "deleted", diff: "" });
+  return v.sort((a, b) => (a.path < b.path ? -1 : 1)).slice(0, 200);
+}
+
+const stops = new Map();
+/** Cuts off the prompt now running for this session. The agent process is killed. */
+const stop = (sid) => stops.get(sid)?.abort();
+
+function workdir(sid) {
+  const d = path.join(os.tmpdir(), "manybots", sid);
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+}
+
+/** ctx: { folder: () => string|null, access: () => "files"|"web"|"everything", state: {aid} } */
+async function runJob(api, agentName, prompt, ctx) {
+  let cwd;
+  try { cwd = ctx.folder() || workdir(api.sid); } catch (e) { return api.run("error", String(e.message)).catch(() => {}); }
+  const before = snapshot(cwd);
+  const ctl = new AbortController();
+  stops.set(api.sid, ctl);
+  let buf = "", stopped = false;
+  const flush = async () => { const t = buf; buf = ""; if (t) await api.run("chunk", t).catch(() => {}); };
+  const beat = setInterval(() => api.run("heartbeat").catch(() => { stopped = true; ctl.abort(); }), 15000);
+  const tick = setInterval(flush, 120);
+  // Emissions are chained so tool/usage posts keep their order relative to prose.
+  let q = Promise.resolve();
+  const emit = (o) => { q = q.then(async () => {
+    if (o.text) buf += o.text;
+    else if (o.tool) { await flush(); await api.tool(o.tool).catch(() => {}); }
+    else if (o.usage) { await flush(); await api.usage(o.usage).catch(() => {}); }
+  }); };
+
+  let error = null;
+  try {
+    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal });
+  } catch (e) { error = e.name === "AbortError" ? null : String(e.message || e); }
+  clearInterval(beat); clearInterval(tick);
+  await q; await flush();
+  stops.delete(api.sid);
+  if (ctl.signal.aborted) await api.run("chunk", "\n*Stopped.*\n").catch(() => {});
+
+  const changes = diff(before, snapshot(cwd));
+  if (changes.length) await api.files(changes).catch(() => {});
+  await api.run(error ? "error" : "done", error || "").catch(() => {});
+}
+
+/** Forwards relay events to `onEvent` and claims each addressed run at most once. */
+function sessionLoop(api, j, ctx, onEvent) {
+  const state = (ctx.state = { aid: null });
+  return api.events(async (ev) => {
+    const canRun = j.role === "owner" || (j.role === "editor" && (j.mode === "local" || ctx.willing?.()));
+    if (canRun && ev.type === "user" && ev.target === j.mid && ev.id) {
+      try {
+        const job = await api.claim(ev.id);
+        runJob(job, j.agent, ev.text || "", ctx);
+      } catch { /* someone else claimed it */ }
+    }
+    onEvent(ev);
+  });
+}
+
+module.exports = { sessionLoop, stop, snapshot, diff };

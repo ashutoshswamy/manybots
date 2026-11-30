@@ -4,8 +4,8 @@ import { ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 const repo = process.env.GITHUB_REPO ?? "ashutoshswamy/manybots";
 const builds = [
   { name: "macOS", kind: "Apple silicon", note: "Open the disk image and drag manybots onto Applications.", files: [["Download .dmg", "manybots-macos-arm64.dmg"]] },
-  { name: "Windows", kind: "x86_64", note: "Run the setup. No auto-update yet.", files: [["Download .exe", "manybots-windows-x86_64-setup.exe"]] },
-  { name: "Linux", kind: "x86_64 / arm64", note: "The .deb installs with apt. The .tar.gz keeps itself updated: unpack it, run ./manybots/install.sh.", files: [["x86_64 .deb", "manybots-linux-x86_64.deb"], ["arm64 .deb", "manybots-linux-aarch64.deb"], ["x86_64 .tar.gz", "manybots-linux-x86_64.tar.gz"], ["arm64 .tar.gz", "manybots-linux-aarch64.tar.gz"]] },
+  { name: "Windows", kind: "x86_64", note: "Run the setup. Updates are manual for now.", files: [["Download .exe", "manybots-windows-x86_64-setup.exe"]] },
+  { name: "Linux", kind: "x86_64 / arm64", note: "Installs with apt. Updates are manual for now.", files: [["x86_64 .deb", "manybots-linux-x86_64.deb"], ["arm64 .deb", "manybots-linux-aarch64.deb"]] },
 ] as { name: string; kind: string; note: string; files: readonly (readonly [string, string])[] }[];
 
 const primary = "inline-flex h-10 items-center rounded-ui bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90 active:translate-y-px";

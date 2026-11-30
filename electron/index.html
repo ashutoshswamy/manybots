@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>manybots</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="update" hidden><span></span><button id="update-btn">Get it</button></div>
+  <main id="signin" hidden>
+    <h1>manybots</h1>
+    <p>Sign in to run agents here and share them with your team.</p>
+    <button id="signin-btn">Sign in with browser</button>
+    <p id="signin-err" class="err"></p>
+  </main>
+
+  <main id="home" hidden>
+    <header><b>manybots</b><span id="who"></span><button id="signout" class="ghost">Sign out</button></header>
+    <section>
+      <h2>New session</h2>
+      <div id="agents"></div>
+      <h2>Join</h2>
+      <form id="join"><input name="link" placeholder="manybots://join/…" autocomplete="off"><button>Join</button></form>
+      <p id="home-err" class="err"></p>
+    </section>
+  </main>
+
+  <main id="chat" hidden>
+    <header>
+      <b id="title"></b>
+      <select id="access" title="What the agent may touch on this machine">
+        <option value="files">Files only</option><option value="web">Files + web</option><option value="everything">Everything</option>
+      </select>
+      <button id="folder" class="ghost">Folder</button>
+      <button id="invite" class="ghost">Invite</button>
+      <button id="stop" class="ghost">Stop</button>
+    </header>
+    <div id="log"></div>
+    <form id="send"><textarea name="text" rows="2" placeholder="Ask the agent… (Enter to send)"></textarea><button>Send</button></form>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>

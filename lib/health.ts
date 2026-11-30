@@ -28,7 +28,7 @@ export async function checkHealth(): Promise<{ ok: boolean; checked: string; che
       (): Check => ({ id: "download", name: "Mac app download", what: "The packaged app on this site", state: "up" }),
       (): Check => ({ id: "download", name: "Mac app download", what: "The packaged app on this site", state: "off" }),
     ),
-    Promise.any(["x86_64", "aarch64"].map((a) => stat(path.join(process.cwd(), "public", "downloads", `manybots-linux-${a}.tar.gz`)))).then(
+    Promise.any(["x86_64", "aarch64"].map((a) => stat(path.join(process.cwd(), "public", "downloads", `manybots-linux-${a}.deb`)))).then(
       (): Check => ({ id: "download-linux", name: "Linux app download", what: "The packaged app on this site", state: "up" }),
       (): Check => ({ id: "download-linux", name: "Linux app download", what: "The packaged app on this site", state: "off" }),
     ),

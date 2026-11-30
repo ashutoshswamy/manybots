@@ -23,16 +23,15 @@ const steps: Record<Os, string[]> = {
     "Sign in with your browser, then start or join a session. Updates are manual on Windows for now.",
   ],
   Linux: [
-    "Install the .deb with apt, or unpack the .tar.gz and run ./manybots/install.sh to register the manybots:// links.",
-    "With the .tar.gz, make sure ~/.local/bin is on your PATH. It then updates itself.",
-    "Sign in with your browser, then start or join a session. The built-in browser and voice input are macOS only for now.",
+    "Install the .deb with apt. It registers the manybots:// links.",
+    "Sign in with your browser, then start or join a session. Updates are manual for now.",
   ],
 };
 
 const cmds: Record<Os, string[][]> = {
   macOS: [["$", "xattr -dr com.apple.quarantine /Applications/manybots.app"]],
   Windows: [["", "SmartScreen: More info > Run anyway"]],
-  Linux: [["$", "tar xzf manybots-linux-*.tar.gz"], ["$", "./manybots/install.sh"], ["", "installed to ~/.local/bin/manybots"]],
+  Linux: [["$", "sudo apt install ./manybots-linux-x86_64.deb"]],
 };
 
 /** The install, drawn as what you do. Pick your system; the guide plays once as it scrolls into view. */

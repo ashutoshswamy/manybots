@@ -1,0 +1,213 @@
+// Runs claude / codex / antigravity as child processes and normalizes their JSON streams.
+// Port of desktop/src/agent.rs. Model, effort, plan-mode and extra-dir settings are not ported yet.
+const { spawn, execFile } = require("child_process");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const readline = require("readline");
+
+const binOf = (a) => (a === "antigravity" ? "agy" : a);
+
+// A GUI app doesn't inherit the shell PATH, so look in the usual install spots too.
+function find(agent) {
+  const bin = binOf(agent), home = os.homedir();
+  const dirs = [...(process.env.PATH || "").split(path.delimiter), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/snap/bin",
+    path.join(home, ".local/bin"), path.join(home, ".npm-global/bin")];
+  const names = process.platform === "win32" ? [`${bin}.exe`, `${bin}.cmd`] : [bin];
+  for (const d of dirs) for (const n of names) {
+    const p = path.join(d, n);
+    try { if (fs.statSync(p).isFile()) return p; } catch {}
+  }
+  return null;
+}
+
+const run1 = (bin, args) => new Promise((res) =>
+  execFile(bin, args, { timeout: 15000 }, (_e, out, err) => res(`${out}${err}`)));
+
+/** "ready" | "not logged in" | "not installed" */
+async function check(agent) {
+  const bin = find(agent);
+  if (!bin) return "not installed";
+  if (agent === "antigravity")
+    return fs.existsSync(path.join(os.homedir(), ".gemini/antigravity-cli")) ? "ready" : "not logged in";
+  const text = await run1(bin, agent === "claude" ? ["auth", "status"] : ["login", "status"]);
+  let ok;
+  if (agent === "claude") { try { ok = JSON.parse(text).loggedIn === true; } catch { ok = false; } }
+  else ok = text.includes("Logged in");
+  return ok ? "ready" : "not logged in";
+}
+
+// How much of the machine the agent may touch. Chosen by the machine's owner, never by guests.
+const CLAUDE_TOOLS = { files: "Read Edit Write Glob Grep", web: "Read Edit Write Glob Grep WebSearch WebFetch" };
+
+const rel = (p, cwd) => (p && p.startsWith(cwd + path.sep) ? p.slice(cwd.length + 1) : p || "");
+const capped = (prefix, text = "", max) => {
+  const all = text.split("\n");
+  const out = all.slice(0, max).map((l) => prefix + l);
+  if (all.length > max) out.push(`... ${all.length - max} more lines`);
+  return out.join("\n");
+};
+const cleanCmd = (c = "") => {
+  c = c.trim();
+  for (const p of ["/bin/zsh -lc ", "/bin/bash -lc ", "zsh -lc ", "bash -lc "])
+    if (c.startsWith(p)) return c.slice(p.length).trim().replace(/^['"]|['"]$/g, "");
+  return c;
+};
+const tail = (s = "", n = 25) => s.trimEnd().split("\n").slice(-n).join("\n");
+const firstString = (o) => Object.values(o || {}).find((v) => typeof v === "string") || "";
+
+function claudeTool(name, input, cwd) {
+  const s = (k) => input?.[k] ?? "";
+  switch (name) {
+    case "Edit": return [rel(s("file_path"), cwd), `${capped("- ", s("old_string"), 20)}\n${capped("+ ", s("new_string"), 20)}`];
+    case "Write": return [rel(s("file_path"), cwd), capped("+ ", s("content"), 30)];
+    case "Read": return [rel(s("file_path"), cwd), ""];
+    case "Glob": case "Grep": return [s("pattern"), ""];
+    default: return [firstString(input).slice(0, 80), ""];
+  }
+}
+
+function buildArgs(agent, prompt, access, aid) {
+  let a;
+  if (agent === "claude") {
+    a = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
+    a.push("--permission-mode", access === "everything" ? "bypassPermissions" : "acceptEdits");
+    if (access !== "everything") a.push("--allowedTools", CLAUDE_TOOLS[access] || CLAUDE_TOOLS.files);
+    if (aid) a.push("--resume", aid);
+  } else if (agent === "antigravity") {
+    a = ["-p", prompt, "--output-format", "stream-json"];
+    a.push(...(access === "everything" ? ["--dangerously-skip-permissions"] : ["--mode", access === "web" ? "auto" : "accept-edits"]));
+    if (aid) a.push("--conversation", aid);
+  } else {
+    a = ["exec", "--json", "--skip-git-repo-check"];
+    if (access === "everything") a.push("--dangerously-bypass-approvals-and-sandbox");
+    else if (access === "web") a.push("-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true");
+    else a.push("-s", "workspace-write");
+    if (aid) a.push("resume", aid);
+    a.push("-");
+  }
+  return a;
+}
+
+/**
+ * Runs one prompt. `emit({text}|{tool}|{usage})` streams output; `state.aid` is the agent's own session id for resuming.
+ * Resolves on success, rejects with a message. `signal` aborts (the child is killed).
+ */
+async function run({ agent, cwd, prompt, access = "files", state, emit, signal, timeoutMin = 30 }) {
+  const bin = find(agent);
+  if (!bin) throw new Error(`${agent} not installed`);
+  cwd = fs.realpathSync(cwd);
+  const child = spawn(bin, buildArgs(agent, prompt, access, state.aid), { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
+  const started = Date.now();
+  let stderr = "";
+  child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
+  if (agent !== "antigravity") child.stdin.write(prompt); // agy takes the prompt as an argument
+  child.stdin.end();
+
+  const tools = new Map();
+  let lastCtx = null, got = false, streamed = false, limits = [], failure = null;
+  const timer = setTimeout(() => { failure = "agent timed out"; child.kill(); }, timeoutMin * 60000);
+  const exited = new Promise((res, rej) => { child.on("error", rej); child.on("close", (code) => res(code)); });
+
+  const handle = (m) => {
+    if (agent === "claude") return claudeEvent(m);
+    if (agent === "antigravity") return agyEvent(m);
+    return codexEvent(m);
+  };
+
+  function claudeEvent(m) {
+    if (m.session_id) state.aid = m.session_id;
+    const ev = m.event || {};
+    if (m.type === "stream_event" && ev.type === "content_block_delta" && ev.delta?.type === "text_delta") {
+      streamed = true; emit({ text: ev.delta.text || "" });
+    } else if (m.type === "assistant") {
+      const mu = m.message?.usage;
+      if (mu) lastCtx = (mu.input_tokens || 0) + (mu.cache_read_input_tokens || 0) + (mu.cache_creation_input_tokens || 0) + (mu.output_tokens || 0);
+      for (const c of m.message?.content || []) {
+        if (c.type === "text" && !streamed) emit({ text: c.text || "" });
+        if (c.type === "tool_use") {
+          const [summary, detail] = claudeTool(c.name, c.input, cwd);
+          const t = { id: c.id || "", name: c.name || "tool", summary, status: "running", detail };
+          tools.set(t.id, t); emit({ tool: { ...t } });
+        }
+      }
+      streamed = false;
+    } else if (m.type === "user") {
+      for (const c of m.message?.content || []) {
+        const t = c.type === "tool_result" && tools.get(c.tool_use_id);
+        if (!t) continue;
+        t.status = c.is_error ? "error" : "ok";
+        if (c.is_error) t.detail = String(c.content ?? "").slice(0, 400);
+        emit({ tool: { ...t } });
+      }
+    } else if (m.type === "rate_limit_event") {
+      const w = m.rate_limit_info?.unifiedWindows || {};
+      limits = [["five_hour", "5-hour"], ["seven_day", "7-day"]].filter(([k]) => typeof w[k]?.utilization === "number")
+        .map(([k, name]) => ({ name, pct: w[k].utilization * 100, resets: w[k].resetsAt || 0 }));
+    } else if (m.type === "result") {
+      const u = m.usage || {}, mu = m.modelUsage || {}, n = (k) => u[k] || 0;
+      emit({ usage: {
+        input: n("input_tokens"), cached: n("cache_creation_input_tokens") + n("cache_read_input_tokens"), output: n("output_tokens"),
+        cost: m.total_cost_usd ?? null, ms: m.duration_ms ?? null, model: Object.keys(mu)[0] ?? null, limits,
+        ctx: lastCtx, ctx_max: Object.values(mu).find((v) => v.contextWindow)?.contextWindow ?? null,
+      } });
+      if (m.is_error) failure = m.result || "claude failed";
+    }
+  }
+
+  function agyEvent(m) {
+    if (m.event === "step_update") {
+      const u = m.step_update || {};
+      if (u.conversation_id) state.aid = u.conversation_id;
+      if (u.step_type === "agent_response" && u.text_delta) { got = true; emit({ text: u.text_delta }); }
+      else if (u.step_type === "tool") {
+        const info = u.tool_info || {}, done = u.state === "DONE", failed = info.error != null;
+        const detail = failed ? String(info.error.message ?? "").slice(0, 400) : done ? tail(info.output) : "";
+        emit({ tool: { id: `agy-${u.step_index}`, name: u.tool_name || info.name || "tool",
+          summary: cleanCmd(rel(firstString(info.parameters), cwd)), status: !done ? "running" : failed ? "error" : "ok", detail } });
+      }
+    } else if (m.event === "result") {
+      const r = m.result || {}, u = r.usage || {}, n = (k) => u[k] || 0;
+      if (r.conversation_id) state.aid = r.conversation_id;
+      if (!got && r.response) emit({ text: r.response });
+      emit({ usage: { input: n("input_tokens"), cached: n("cache_read_tokens"), output: n("output_tokens") + n("thinking_tokens"),
+        ms: r.duration_seconds != null ? Math.round(r.duration_seconds * 1000) : null, ctx: n("input_tokens") || null, limits: [] } });
+      if (r.status && r.status !== "SUCCESS") failure = r.error || "antigravity failed";
+    }
+  }
+
+  function codexEvent(m) {
+    const item = m.item || {}, id = item.id || "", ty = item.type;
+    const running = m.type === "item.started";
+    if (m.type === "thread.started") state.aid = m.thread_id;
+    else if (ty === "command_execution" && (running || m.type === "item.completed"))
+      emit({ tool: { id, name: "Shell", summary: cleanCmd(item.command), status: running ? "running" : item.exit_code === 0 ? "ok" : "error",
+        detail: running ? "" : tail(item.aggregated_output) } });
+    else if (m.type === "item.completed" && ty === "file_change") {
+      const list = (item.changes || []).map((c) => `${c.kind || "update"} ${rel(c.path, cwd)}`);
+      emit({ tool: { id, name: "Edit", summary: `${list.length} file(s)`, status: "ok", detail: list.join("\n") } });
+    } else if (ty === "web_search" && (running || m.type === "item.completed"))
+      emit({ tool: { id, name: "Search", summary: item.query || "", status: running ? "running" : "ok", detail: "" } });
+    else if (ty === "mcp_tool_call" && (running || m.type === "item.completed"))
+      emit({ tool: { id, name: `${item.server || ""}.${item.tool || ""}`, summary: "", status: running ? "running" : "ok", detail: "" } });
+    else if (m.type === "item.completed" && ty === "agent_message") emit({ text: `${item.text || ""}\n` });
+    else if (m.type === "turn.completed") {
+      const u = m.usage || {}, i = u.input_tokens || 0, c = u.cached_input_tokens || 0;
+      // codex counts cached tokens inside input_tokens; split them so every agent reads the same
+      emit({ usage: { input: Math.max(i - c, 0), cached: c, output: u.output_tokens || 0, ms: Date.now() - started, ctx: i || null, limits: [] } });
+    } else if (m.type === "turn.failed" || m.type === "error") failure = m.error?.message || m.message || "codex failed";
+  }
+
+  for await (const line of readline.createInterface({ input: child.stdout })) {
+    let m; try { m = JSON.parse(line); } catch { continue; }
+    handle(m);
+    if (failure) { child.kill(); break; }
+  }
+  clearTimeout(timer);
+  let code;
+  try { code = await exited; } catch (e) { if (e.name === "AbortError") return; throw e; }
+  if (failure) throw new Error(failure);
+  if (code !== 0 && !signal?.aborted) throw new Error(`${agent} exited ${code}: ${stderr.trim().slice(-400)}`);
+}
+
+module.exports = { find, check, run, buildArgs };

@@ -14,7 +14,6 @@ One agent, up to six people. manybots shares a live Claude Code, Codex or Antigr
 - **Invite links.** They expire, carry a role, and can be revoked.
 - **History and replay.** Chats are saved so a session can be reopened later, and the owner can share a read-only browser link.
 - **Usage and team pages.** Track token use per agent with limits and alerts, and manage guests and invites from the web.
-- **Self-updating.** The app checks for new signed builds and installs one only when you press Restart.
 
 ## Download
 
@@ -28,36 +27,19 @@ Get the latest build from the [releases page](https://github.com/ashutoshswamy/m
 
 ### Linux (x86_64 and arm64)
 
-- **.deb:** download `manybots-linux-<arch>.deb`, then `sudo apt install ./manybots-linux-<arch>.deb`.
-- **.tar.gz (self-updating):** download `manybots-linux-<arch>.tar.gz`, then `tar xzf manybots-linux-<arch>.tar.gz && ./manybots/install.sh`.
+Download `manybots-linux-<arch>.deb`, then `sudo apt install ./manybots-linux-<arch>.deb`.
 
 ### Windows (x86_64)
 
-Download `manybots-windows-x86_64-setup.exe` and run it. There is no auto-update on Windows yet.
+Download `manybots-windows-x86_64-setup.exe` and run it.
 
 ### Updates
 
-The app checks the latest GitHub release every few hours. When a newer signed build exists it downloads it in the background and shows **"manybots <version> is ready"** at the top of the window. Press **Restart to update** to swap it in, or **Later** to keep working. Updates are only installed if their signature matches the key built into the app.
+The Electron app does not self-update yet: download the new build from the releases page. (The older Rust app in `desktop/` still has its signed updater, but its builds are no longer published.)
 
 ## Releasing (maintainers)
 
-Releases are built by hand and uploaded to GitHub.
-
-1. Bump `version` in `desktop/Cargo.toml`.
-2. Make a signing key once: an ed25519 private key (PEM). Put its public half, as 64 hex characters, in `RELEASE_KEY` in `desktop/src/updater.rs`. Keep the private key out of the repo.
-3. On each platform, build and package:
-   - macOS: `cd desktop && ./bundle.sh && cd .. && MANYBOTS_SIGNING_KEY="$(cat key.pem)" sh scripts/package-mac.sh`
-   - Linux: `cd desktop && ./bundle-linux.sh && cd .. && MANYBOTS_SIGNING_KEY="$(cat key.pem)" sh scripts/package-linux.sh`
-   - Windows: `scripts/package-windows.sh` after building (see the script).
-
-   Output lands in `public/downloads/`. The build reads updates from `ashutoshswamy/manybots`; set `MANYBOTS_REPO=owner/name` to use another repo.
-4. Create the release and upload everything in `public/downloads/`, including each `latest*.json` (the update manifests) and `.sha256` files:
-
-   ```sh
-   gh release create vX.Y.Z --title vX.Y.Z --generate-notes public/downloads/*
-   ```
-
-   For an existing release use `gh release upload vX.Y.Z public/downloads/* --clobber`.
+Push a tag: `git tag vX.Y.Z && git push origin vX.Y.Z`. The `release` workflow builds the Electron app in `electron/` with electron-builder (macOS arm64 `.dmg`/`.zip`, Windows x64 NSIS setup, Linux x64 and arm64 `.deb`), stamps the tag's version into it, and uploads the files plus `.sha256`s to the GitHub release. Builds are unsigned. To build locally: `cd electron && npm ci && npm run dist`, then `sh scripts/package-electron.sh` to collect the files into `public/downloads/`.
 
 ## Get started
 
