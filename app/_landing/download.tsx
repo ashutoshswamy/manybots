@@ -1,6 +1,6 @@
 import { ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 
-// GITHUB_REPO ("owner/name") overrides the default repo. Files are the assets the release workflow attaches to every GitHub release.
+// GITHUB_REPO ("owner/name") overrides the default repo. Files are the assets uploaded to each GitHub release.
 const repo = process.env.GITHUB_REPO ?? "ashutoshswamy/manybots";
 const builds = [
   { name: "macOS", kind: "Apple silicon", note: "Open the disk image and drag manybots onto Applications.", files: [["Download .dmg", "manybots-macos-arm64.dmg"]] },

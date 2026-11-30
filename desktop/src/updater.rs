@@ -14,9 +14,9 @@ pub const RECHECK: Duration = Duration::from_secs(6 * 3600);
 #[derive(Deserialize)]
 struct Latest { version: String, sha256: String, file: Option<String>, sig: Option<String> }
 
-/// Release signing key (ed25519). The private half lives only in the release pipeline (scripts/sign-release.mjs),
+/// Release signing key (ed25519). The private half lives only on the maintainer's machine (scripts/sign-release.mjs),
 /// so a hostile relay or release page cannot produce an update this app will install.
-const RELEASE_KEY: &str = "7c97a7c928b4bfa7d860b3bba99aed3204adfd18c8b83a885cdd358405b625f9";
+const RELEASE_KEY: &str = "397f2456668a8a72b704673404807817be64df68b01a512c9e220b39503f8a38";
 
 fn unhex(s: &str) -> Option<Vec<u8>> {
     if s.len() % 2 != 0 || !s.is_ascii() { return None; }
@@ -57,7 +57,7 @@ fn work_dir() -> PathBuf { crate::history::dir().join("update") }
 /// Look for a newer build and stage it. Ok(None) means up to date, or not running from an app bundle.
 pub async fn check(server: &str) -> Result<Option<Staged>, String> {
     if bundle().is_none() { return Ok(None); }
-    // Release builds read GitHub's latest release (MANYBOTS_REPO is set by the release workflow); others read the relay.
+    // Release builds read GitHub's latest release (MANYBOTS_REPO is set by bundle.sh); others read the relay.
     let base = match option_env!("MANYBOTS_REPO") {
         Some(repo) => format!("https://github.com/{repo}/releases/latest/download"),
         None => {

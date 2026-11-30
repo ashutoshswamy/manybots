@@ -2,6 +2,8 @@
 # Builds manybots.app and registers the manybots:// scheme with macOS, so links like manybots://auth?code=... open the app.
 # Usage: MANYBOTS_SERVER=https://your-relay.example ./bundle.sh        (PROFILE=debug for a fast build)
 set -e
+# Compiled in: the app reads this repo's latest GitHub release for updates.
+export MANYBOTS_REPO=${MANYBOTS_REPO:-ashutoshswamy/manybots}
 PROFILE=${PROFILE:-release}
 if [ "$PROFILE" = "release" ]; then cargo build --release; else cargo build; fi
 A=target/manybots.app

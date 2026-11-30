@@ -4,6 +4,8 @@
 # Usage: MANYBOTS_SERVER=https://your-relay.example ./bundle-linux.sh
 # Build needs: a C toolchain, pkg-config, libxkbcommon-dev, libwayland-dev, libxcb1-dev, libfontconfig-dev, libvulkan-dev.
 set -e
+# Compiled in: the app reads this repo's latest GitHub release for updates.
+export MANYBOTS_REPO=${MANYBOTS_REPO:-ashutoshswamy/manybots}
 cd "$(dirname "$0")"
 cargo build --release
 ARCH=$(uname -m)
