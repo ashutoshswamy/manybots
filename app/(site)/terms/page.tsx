@@ -14,7 +14,7 @@ export default function Page() {
       <PageHead eyebrow="Last updated 30 November 2026" title="Terms of service." lead="These are the rules for using manybots. They are written to be read. By creating an account or using the app or the site, you agree to them." />
 
       <Section title="What manybots is">
-        <p>manybots is a desktop app for macOS and Linux, a website and a relay that let you share one live Claude Code, Codex or Antigravity session with other people. It does not provide those agents. You bring your own, on your own subscription, and their providers&apos; terms apply to that use.</p>
+        <p>manybots is a desktop app for macOS (Windows and Linux releasing soon), a website and a relay that let you share one live Claude Code, Codex or Antigravity session with other people. It does not provide those agents. You bring your own, on your own subscription, and their providers&apos; terms apply to that use.</p>
       </Section>
 
       <Section title="Your account">

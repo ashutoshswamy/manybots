@@ -9,7 +9,7 @@ const jsonLd = [
   { "@context": "https://schema.org", "@type": "Organization", name: SITE_NAME, url: SITE, logo: `${SITE}/logo.svg` },
   {
     "@context": "https://schema.org", "@type": "SoftwareApplication", name: SITE_NAME, description: TAGLINE, url: SITE,
-    applicationCategory: "DeveloperApplication", operatingSystem: "macOS, Linux",
+    applicationCategory: "DeveloperApplication", operatingSystem: "macOS",
   },
   {
     "@context": "https://schema.org", "@type": "FAQPage",
