@@ -1,26 +1,113 @@
 @import "tailwindcss";
 
+/* manybots tokens. Same palette as the desktop app's manybots theme, light and dark. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  color-scheme: light dark;
+  --bg: #fbf9fa;
+  --surface: #f2eef0;
+  --raised: #e9e3e6;
+  --border: #dad2d6;
+  --text: #1a1417;
+  --muted: #5e555a;
+  --faint: #9a9097;
+  --accent: #c81f58;
+  --on-accent: #ffffff;
+  --ok: #1f7a52;
+  --warn: #8d6200;
+  --danger: #b0301f;
+  --add: #dcf3e6;
+  --del: #fce1de;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #131316;
+    --surface: #1a1a1f;
+    --raised: #24242b;
+    --border: #31313a;
+    --text: #f4f1f3;
+    --muted: #a9a5af;
+    --faint: #6c6873;
+    --accent: #ff5c8a;
+    --on-accent: #2a0614;
+    --ok: #6fd3a0;
+    --warn: #f0c36a;
+    --danger: #ff6b5e;
+    --add: #143325;
+    --del: #3a1d20;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--border);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-add: var(--add);
+  --color-del: var(--del);
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: Menlo, ui-monospace, SFMono-Regular, Consolas, monospace;
+  --radius-ui: 8px; /* one corner radius, everywhere */
 }
+
+html, body { overflow-x: clip; }
+html { scroll-behavior: smooth; }
+/* grid children may shrink below their content, so wide code lines scroll inside their frame instead of widening the page */
+.grid > * { min-width: 0; }
+body { background: var(--bg); color: var(--text); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Bricolage Grotesque for headings and the wordmark; everything else inherits DM Sans. */
+h1, h2, h3 { font-family: var(--font-bricolage), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif; }
+
+/* Display type: the page's voice. Heavy, tight, balanced. */
+.display {
+  font-family: var(--font-bricolage), var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+/* The signature: the logo's two echoes, as outlined copies stepping up and to the left behind a line of type. */
+.echo { position: relative; isolation: isolate; }
+.echo::before, .echo::after {
+  content: attr(data-text);
+  position: absolute; inset: 0; z-index: -1;
+  color: transparent; -webkit-text-stroke: 1.5px var(--accent);
+  white-space: nowrap; pointer-events: none;
+}
+/* --e grows the echoes out from the line (0 = stacked, 1 = resting); --ex/--ey let them trail the pointer. GSAP drives all three. */
+.echo::before { transform: translate(calc(-0.045em * var(--e, 1) + var(--ex, 0px) * 0.5), calc(-0.05em * var(--e, 1) + var(--ey, 0px) * 0.5)); opacity: 0.55; }
+.echo::after { transform: translate(calc(-0.09em * var(--e, 1) + var(--ex, 0px)), calc(-0.1em * var(--e, 1) + var(--ey, 0px))); opacity: 0.22; }
+
+/* Hero pieces start hidden only when scripting and motion are both on, so GSAP can bring them in without a flash.
+   The fallback shows them anyway if the script never arrives. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  [data-hero] { opacity: 0; animation: show-anyway 0s linear 4.5s forwards; }
+}
+@keyframes show-anyway { to { opacity: 1; } }
+
+/* A step of the thread the reader has scrolled past. */
+.is-lit { border-color: var(--accent) !important; background: var(--raised) !important; }
+
+/* Browser surfaces, themed from the palette. */
+::selection { background: var(--accent); color: var(--on-accent); }
+input, textarea, [contenteditable] { caret-color: var(--accent); }
+html { scrollbar-color: var(--border) var(--bg); scrollbar-width: thin; }
+a { text-underline-offset: 0.2em; }

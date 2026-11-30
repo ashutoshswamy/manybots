@@ -1,19 +1,29 @@
 {
-  "name": "relyo",
+  "name": "manybots",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:migrate": "node --env-file=.env.local scripts/migrate.ts",
+    "test": "node --env-file-if-exists=.env.local --test scripts/auth.test.ts scripts/db.test.ts scripts/devicecode.test.ts scripts/account.test.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.10.10",
+    "@gsap/react": "^2.1.2",
+    "@heroicons/react": "^2.2.0",
+    "@neondatabase/serverless": "^1.2.2",
+    "gsap": "^3.15.1",
+    "heroicons": "^2.2.0",
+    "ioredis": "^6.1.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
