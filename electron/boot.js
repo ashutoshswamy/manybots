@@ -1,0 +1,12 @@
+(async () => {
+  const b = await mb.boot();
+  Object.assign(S, { acct: b.account, theme: b.theme, history: b.history, server: b.server, platform: b.platform, version: b.version });
+  S.theme.family = FAMILIES[famIndex(S.theme.family)].name;
+  S.welcome = !b.account;
+  document.body.classList.toggle("mac", b.platform === "darwin");
+  applyTheme(); render();
+  mb.agents().then((a) => { S.agents = a; render(); });
+  mb.budgetGet().then((x) => (S.budget = x)); mb.promptsGet().then((x) => (S.prompts = x)); mb.indexGet().then((x) => (S.index = x));
+  AGENTS.forEach(loadCfg);
+  mb.update().then((u) => { if (u) { S.update = u.version; render(); } });
+})();

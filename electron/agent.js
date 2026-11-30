@@ -1,41 +1,13 @@
 // Runs claude / codex / antigravity as child processes and normalizes their JSON streams.
-// Port of desktop/src/agent.rs. Model, effort, plan-mode and extra-dir settings are not ported yet.
+// Port of desktop/src/agent.rs.
 const { spawn, execFile } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const readline = require("readline");
 
-const binOf = (a) => (a === "antigravity" ? "agy" : a);
-
-// A GUI app doesn't inherit the shell PATH, so look in the usual install spots too.
-function find(agent) {
-  const bin = binOf(agent), home = os.homedir();
-  const dirs = [...(process.env.PATH || "").split(path.delimiter), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/snap/bin",
-    path.join(home, ".local/bin"), path.join(home, ".npm-global/bin")];
-  const names = process.platform === "win32" ? [`${bin}.exe`, `${bin}.cmd`] : [bin];
-  for (const d of dirs) for (const n of names) {
-    const p = path.join(d, n);
-    try { if (fs.statSync(p).isFile()) return p; } catch {}
-  }
-  return null;
-}
-
-const run1 = (bin, args) => new Promise((res) =>
-  execFile(bin, args, { timeout: 15000 }, (_e, out, err) => res(`${out}${err}`)));
-
-/** "ready" | "not logged in" | "not installed" */
-async function check(agent) {
-  const bin = find(agent);
-  if (!bin) return "not installed";
-  if (agent === "antigravity")
-    return fs.existsSync(path.join(os.homedir(), ".gemini/antigravity-cli")) ? "ready" : "not logged in";
-  const text = await run1(bin, agent === "claude" ? ["auth", "status"] : ["login", "status"]);
-  let ok;
-  if (agent === "claude") { try { ok = JSON.parse(text).loggedIn === true; } catch { ok = false; } }
-  else ok = text.includes("Logged in");
-  return ok ? "ready" : "not logged in";
-}
+const { find, check } = require("./agent-bin");
+const models = require("./models");
 
 // How much of the machine the agent may touch. Chosen by the machine's owner, never by guests.
 const CLAUDE_TOOLS = { files: "Read Edit Write Glob Grep", web: "Read Edit Write Glob Grep WebSearch WebFetch" };
@@ -67,25 +39,37 @@ function claudeTool(name, input, cwd) {
   }
 }
 
-function buildArgs(agent, prompt, access, aid) {
+function buildArgs(agent, prompt, access, aid, cfg = models.settings(agent)) {
   let a;
   if (agent === "claude") {
     a = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
-    a.push("--permission-mode", access === "everything" ? "bypassPermissions" : "acceptEdits");
-    if (access !== "everything") a.push("--allowedTools", CLAUDE_TOOLS[access] || CLAUDE_TOOLS.files);
-    if (aid) a.push("--resume", aid);
+    if (cfg.plan) a.push("--permission-mode", "plan");
+    else {
+      a.push("--permission-mode", access === "everything" ? "bypassPermissions" : "acceptEdits");
+      if (access !== "everything") a.push("--allowedTools", CLAUDE_TOOLS[access] || CLAUDE_TOOLS.files);
+    }
   } else if (agent === "antigravity") {
     a = ["-p", prompt, "--output-format", "stream-json"];
-    a.push(...(access === "everything" ? ["--dangerously-skip-permissions"] : ["--mode", access === "web" ? "auto" : "accept-edits"]));
-    if (aid) a.push("--conversation", aid);
+    if (cfg.plan) a.push("--mode", "plan");
+    else a.push(...(access === "everything" ? ["--dangerously-skip-permissions"] : ["--mode", access === "web" ? "auto" : "accept-edits"]));
   } else {
     a = ["exec", "--json", "--skip-git-repo-check"];
-    if (access === "everything") a.push("--dangerously-bypass-approvals-and-sandbox");
+    if (cfg.plan) a.push("-s", "read-only");
+    else if (access === "everything") a.push("--dangerously-bypass-approvals-and-sandbox");
     else if (access === "web") a.push("-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true");
     else a.push("-s", "workspace-write");
-    if (aid) a.push("resume", aid);
-    a.push("-");
   }
+  for (const d of cfg.dirs) a.push("--add-dir", d);
+  if (agent === "claude") {
+    if (cfg.turns > 0) a.push("--max-turns", String(cfg.turns));
+    if (cfg.notes) a.push("--append-system-prompt", cfg.notes);
+  }
+  if (cfg.model) a.push(agent === "codex" ? "-m" : "--model", cfg.model);
+  if (cfg.effort) { if (agent === "codex") a.push("-c", `model_reasoning_effort="${cfg.effort}"`); else a.push("--effort", cfg.effort); }
+  if (aid) {
+    if (agent === "claude") a.push("--resume", aid); else if (agent === "antigravity") a.push("--conversation", aid); else a.push("resume", aid);
+  }
+  if (agent === "codex") a.push("-");
   return a;
 }
 
@@ -93,11 +77,16 @@ function buildArgs(agent, prompt, access, aid) {
  * Runs one prompt. `emit({text}|{tool}|{usage})` streams output; `state.aid` is the agent's own session id for resuming.
  * Resolves on success, rejects with a message. `signal` aborts (the child is killed).
  */
-async function run({ agent, cwd, prompt, access = "files", state, emit, signal, timeoutMin = 30 }) {
+async function run({ agent, cwd, prompt, access = "files", state, emit, signal }) {
+  let timeoutMin;
   const bin = find(agent);
   if (!bin) throw new Error(`${agent} not installed`);
   cwd = fs.realpathSync(cwd);
-  const child = spawn(bin, buildArgs(agent, prompt, access, state.aid), { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
+  const cfg = models.settings(agent);
+  // Standing instructions: Claude has a flag for them, the others get them in front of the prompt.
+  if (cfg.notes && agent !== "claude") prompt = `${cfg.notes}\n\n${prompt}`;
+  timeoutMin = models.timeoutMin();
+  const child = spawn(bin, buildArgs(agent, prompt, access, state.aid, cfg), { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
   const started = Date.now();
   let stderr = "";
   child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
@@ -194,7 +183,7 @@ async function run({ agent, cwd, prompt, access = "files", state, emit, signal, 
     else if (m.type === "turn.completed") {
       const u = m.usage || {}, i = u.input_tokens || 0, c = u.cached_input_tokens || 0;
       // codex counts cached tokens inside input_tokens; split them so every agent reads the same
-      emit({ usage: { input: Math.max(i - c, 0), cached: c, output: u.output_tokens || 0, ms: Date.now() - started, ctx: i || null, limits: [] } });
+      emit({ usage: { input: Math.max(i - c, 0), cached: c, output: u.output_tokens || 0, ms: Date.now() - started, ctx: i || null, ctx_max: models.codexWindow(), limits: [] } });
     } else if (m.type === "turn.failed" || m.type === "error") failure = m.error?.message || m.message || "codex failed";
   }
 

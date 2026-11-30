@@ -1,9 +1,12 @@
 // Runs prompts addressed to this machine and streams output back to the relay. Port of desktop/src/runner.rs.
-// Not ported yet: per-file text diffs, undo, usage history.
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const agent = require("./agent");
+const difftext = require("./difftext");
+const undo = require("./undo");
+
+const TEXT_FILE_MAX = 64 * 1024, TEXT_TOTAL_MAX = 8 * 1024 * 1024;
 
 const SKIP = new Set(["node_modules", "target", "dist", "build", "__pycache__", "venv", "out", "coverage"]);
 
@@ -19,6 +22,17 @@ function snapshot(root) {
     }
   };
   walk(root, 0);
+  return out;
+}
+
+/** What the small text files in the folder say right now, so what the agent changes can be shown as a diff. */
+function snapshotText(dir) {
+  const out = new Map(); let total = 0;
+  for (const [rel, sig] of snapshot(dir)) {
+    const size = +sig.split(":")[1];
+    if (size > TEXT_FILE_MAX || total + size > TEXT_TOTAL_MAX) continue;
+    try { const t = fs.readFileSync(path.join(dir, rel), "utf8"); total += t.length; out.set(rel, t); } catch {}
+  }
   return out;
 }
 
@@ -47,7 +61,7 @@ function workdir(sid) {
 async function runJob(api, agentName, prompt, ctx) {
   let cwd;
   try { cwd = ctx.folder() || workdir(api.sid); } catch (e) { return api.run("error", String(e.message)).catch(() => {}); }
-  const before = snapshot(cwd);
+  const before = snapshot(cwd), beforeText = snapshotText(cwd);
   const ctl = new AbortController();
   stops.set(api.sid, ctl);
   let buf = "", stopped = false;
@@ -72,6 +86,13 @@ async function runJob(api, agentName, prompt, ctx) {
   if (ctl.signal.aborted) await api.run("chunk", "\n*Stopped.*\n").catch(() => {});
 
   const changes = diff(before, snapshot(cwd));
+  for (const c of changes.slice(0, 12)) { // the chat card shows twelve files
+    let now = null; try { const t = fs.readFileSync(path.join(cwd, c.path), "utf8"); if (t.length <= TEXT_FILE_MAX) now = t; } catch {}
+    const old = beforeText.get(c.path);
+    c.diff = c.kind === "created" && now != null ? difftext.whole(now, true) : c.kind === "deleted" && old != null ? difftext.whole(old, false)
+      : c.kind === "modified" && old != null && now != null ? difftext.unified(old, now) : "";
+  }
+  undo.record(api.sid, cwd, changes, beforeText);
   if (changes.length) await api.files(changes).catch(() => {});
   await api.run(error ? "error" : "done", error || "").catch(() => {});
 }
@@ -91,4 +112,4 @@ function sessionLoop(api, j, ctx, onEvent) {
   });
 }
 
-module.exports = { sessionLoop, stop, snapshot, diff };
+module.exports = { sessionLoop, stop, snapshot, diff, snapshotText, workdir };

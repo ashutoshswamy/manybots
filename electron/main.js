@@ -7,6 +7,15 @@ const agent = require("./agent");
 const runner = require("./runner");
 const update = require("./update");
 const history = require("./history");
+const models = require("./models");
+const commands = require("./commands");
+const extras = require("./extras");
+const providers = require("./providers");
+const files = require("./files");
+const git = require("./git");
+const undo = require("./undo");
+const term = require("./term");
+const browser = require("./browser");
 
 const DEFAULT_SERVER = process.env.MANYBOTS_SERVER || "https://manybots.online";
 const AGENTS = ["claude", "codex", "antigravity"];
@@ -37,9 +46,18 @@ function open(joined, server, name, opts = {}) {
     catch (e) { if (String(e.message) === "session ended") clearInterval(s.poll); }
   }, 900);
   sessions.set(joined.id, s);
+  republish(joined.id);
   hist = history.upsert(hist, { server, joined: { ...joined }, name, title: (hist.find((e) => e.joined.id === joined.id) || {}).title || "", ts: Date.now() });
   return joined.id;
 }
+/** The owner of a host-mode session tells the room what this machine's agent can do, for the guests' `/` picker. */
+async function republish(sid) {
+  const s = sessions.get(sid);
+  if (!s || s.joined.role !== "owner" || s.joined.mode !== "host") return;
+  try { s.api.post("commands", { catalog: await commands.discover(s.joined.agent, root(s)), access: s.access }).catch(() => {}); } catch {}
+}
+/** The folder the agent works in: the chosen one, or the per-session scratch folder. */
+const root = (s) => s.folder || runner.workdir(s.joined.id);
 const info = (id) => { const { joined } = sessions.get(id); return { ...joined, token: undefined }; };
 
 function close(sid) {
@@ -72,7 +90,7 @@ handle("redeem", async (server, input) => {
   return publicAccount();
 });
 handle("signout", () => { [...sessions.keys()].forEach(close); account = null; store.clear(); });
-handle("clear-local", () => { history.wipe(); hist = []; });
+handle("clear-local", () => { history.wipe(); models.reset(); hist = []; });
 
 handle("create", async ({ agent: a, mode, folder, access }) => {
   const acc = need();
@@ -108,14 +126,66 @@ handle("revoke-share", async (sid) => {
   if (!r.ok) throw new Error(await r.text());
 });
 handle("control", (sid, action, mid, id) => live(sid).api.post("control", { action, mid, id }));
-handle("set-access", (sid, a) => { if (["files", "web", "everything"].includes(a)) live(sid).access = a; });
+handle("set-access", (sid, a) => { if (["files", "web", "everything"].includes(a)) { live(sid).access = a; republish(sid); } });
 handle("pick-folder", async (sid) => {
   const r = await dialog.showOpenDialog(win, { properties: ["openDirectory"] });
   if (r.canceled) return null;
-  if (sid) live(sid).folder = r.filePaths[0];
+  if (sid) { live(sid).folder = r.filePaths[0]; republish(sid); }
   return r.filePaths[0];
 });
 handle("open-account", () => { const a = need(); shell.openExternal(`${a.server.replace(/\/+$/, "")}/dashboard`); });
+
+// ---- model and run controls ----
+handle("models-options", (a) => models.options(a));
+handle("models-settings", (a) => models.settings(a));
+handle("models-update", (a, p) => models.update(a, p));
+
+// ---- commands and tools ----
+handle("catalog", (sid) => { const s = live(sid); return commands.discover(s.joined.agent, root(s)); });
+handle("commands-scan", (a) => commands.scan(a));
+
+// ---- files ----
+handle("files-root", (sid) => root(live(sid)));
+handle("files-list", (sid, rel) => files.list(root(live(sid)), rel));
+handle("files-read", (sid, rel) => files.read(root(live(sid)), rel));
+handle("files-write", (sid, rel, text) => files.write(root(live(sid)), rel, text));
+
+// ---- git ----
+handle("git-status", (sid) => git.status(root(live(sid))));
+handle("git-commit", (sid, m) => git.commit(root(live(sid)), m));
+handle("git-push", (sid) => git.push(root(live(sid))));
+
+// ---- review and undo ----
+handle("undo-paths", (sid) => undo.paths(sid));
+handle("undo-keep", (sid, p) => undo.accept(sid, p));
+handle("undo-reject", (sid, p) => undo.reject(sid, p));
+handle("undo-last", (sid) => undo.undoLast(sid));
+handle("undo-has", (sid) => undo.hasLast(sid));
+
+// ---- usage, budget, saved prompts ----
+handle("usage-scan", () => providers.scan());
+handle("budget-get", () => extras.budget.load());
+handle("budget-set", (b) => extras.budget.save(b));
+handle("prompts-get", () => extras.prompts());
+handle("prompts-set", (v) => extras.savePrompts(v));
+handle("index-get", () => extras.loadIndex());
+handle("index-set", (m) => extras.saveIndex(m));
+
+// ---- attachments ----
+handle("attach", async () => { const r = await dialog.showOpenDialog(win, { properties: ["openFile", "multiSelections"] }); return r.canceled ? [] : r.filePaths; });
+
+// ---- shells ----
+handle("term-open", (sid, cols, rows) => term.open(sid && sessions.has(sid) ? root(sessions.get(sid)) : null, cols, rows, (id, d) => send("term-data", id, d), (id) => send("term-exit", id)));
+handle("term-write", (id, d) => term.write(id, d));
+handle("term-resize", (id, c, r) => term.resize(id, c, r));
+handle("term-close", (id) => term.close(id));
+
+// ---- built-in browser ----
+handle("browser-open", (url) => browser.open(win, url, (st) => send("browser-state", st)));
+handle("browser-bounds", (r) => browser.setBounds(r));
+handle("browser-visible", (on) => browser.visible(on));
+handle("browser-nav", (a, url) => browser.nav(a, url));
+handle("browser-close", () => browser.close());
 
 // manybots://join/<token> links: one instance, links forwarded to the window.
 const link = (argv) => argv.find((a) => a.startsWith("manybots://"));
@@ -145,3 +215,4 @@ app.whenReady().then(() => {
   setTimeout(recheck, 3000); setInterval(recheck, 6 * 3600 * 1000);
 });
 app.on("window-all-closed", () => app.quit());
+app.on("before-quit", () => term.closeAll());

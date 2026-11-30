@@ -3,7 +3,10 @@
   "productName": "manybots",
   "version": "0.1.0",
   "description": "Work with coding agents together",
-  "author": { "name": "manybots", "email": "noreply@manybots.online" },
+  "author": {
+    "name": "manybots",
+    "email": "noreply@manybots.online"
+  },
   "homepage": "https://manybots.online",
   "private": true,
   "main": "main.js",
@@ -14,33 +17,76 @@
   },
   "build": {
     "appId": "dev.manybots.app",
-    "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["*.js", "index.html", "style.css", "assets/**", "!test/**"],
-    "protocols": [{ "name": "manybots links", "schemes": ["manybots"] }],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "*.js",
+      "index.html",
+      "style.css",
+      "assets/**",
+      "!test/**"
+    ],
+    "protocols": [
+      {
+        "name": "manybots links",
+        "schemes": [
+          "manybots"
+        ]
+      }
+    ],
     "mac": {
       "category": "public.app-category.developer-tools",
       "identity": "-",
       "hardenedRuntime": false,
-      "target": [{ "target": "dmg", "arch": "arm64" }, { "target": "zip", "arch": "arm64" }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": "arm64"
+        },
+        {
+          "target": "zip",
+          "arch": "arm64"
+        }
+      ],
       "artifactName": "manybots-macos-${arch}.${ext}",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "manybots listens so you can dictate prompts."
       }
     },
-    "dmg": { "title": "manybots" },
+    "dmg": {
+      "title": "manybots"
+    },
     "win": {
-      "target": [{ "target": "nsis", "arch": "x64" }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": "x64"
+        }
+      ],
       "artifactName": "manybots-windows-x86_64-setup.${ext}"
     },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
     "linux": {
       "category": "Development",
-      "target": ["deb"],
+      "target": [
+        "deb"
+      ],
       "artifactName": "manybots-linux-${arch}.${ext}"
     }
   },
   "devDependencies": {
     "electron": "^39.0.0",
     "electron-builder": "^26.0.0"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "^1.2.0-beta.18",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0"
   }
 }

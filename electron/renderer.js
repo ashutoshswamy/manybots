@@ -152,11 +152,11 @@ function homeView() {
   const nav = [["start", "plus", "Start a session"], ["join", "arrow-right-end-on-rectangle", "Join a session"]]
     .map(([k, ic, t]) => `<button class="${S.homeTab === k ? "on" : ""}" data-act="home-tab" data-tab="${k}">${icon(ic)}${t}</button>`).join("");
   const q = S.hsearch.toLowerCase();
-  const hist = S.history.filter((e) => !q || (e.title || "").toLowerCase().includes(q)).slice(0, 20);
+  const hist = S.history.filter((e) => !q || (e.title || "").toLowerCase().includes(q) || (S.index[e.joined.id] || "").toLowerCase().includes(q)).slice(0, 20);
   const recent = `<div class="sect"><div class="label">Recent sessions</div>
     ${S.history.length ? `<input class="input" id="hsearch" data-bind="hsearch" value="${esc(S.hsearch)}" placeholder="Search sessions" autocomplete="off">` : ""}
     ${!S.history.length ? `<div class="faint" style="font-size:12px">Sessions you start or join show up here.</div>` : !hist.length ? `<div class="faint" style="font-size:12px">No session mentions that.</div>` : ""}
-    ${hist.map((e) => `<div class="hist" data-act="reopen" data-sid="${e.joined.id}">${logo(e.joined.agent, 14)}<div class="col grow"><div class="trunc t">${esc(e.title || capital(e.joined.agent) + " session")}</div><div class="trunc s">${esc(e.joined.role)} · ${ago(e.ts)}</div></div></div>`).join("")}</div>`;
+    ${hist.map((e) => `<div class="hist" data-act="reopen" data-sid="${e.joined.id}">${logo(e.joined.agent, 14)}<div class="col grow"><div class="trunc t">${esc(e.title || capital(e.joined.agent) + " session")}</div><div class="trunc s">${esc(e.joined.role)} · ${ago(e.ts)}${q && !(e.title || "").toLowerCase().includes(q) ? " · found in the conversation" : ""}</div></div></div>`).join("")}</div>`;
   const machine = `<div class="sect" style="gap:8px"><div class="label">On this machine</div>${AGENTS.map((a) => { const [c, t] = statusLook(S.agents[a]); return `<div class="status">${logo(a, 14)}<span>${capital(a)}</span>${dot(c)}<span class="muted" style="font-size:12px">${t}</span></div>`; }).join("")}</div>`;
   const open = S.tabs.length ? `<div class="sect"><div class="label">Open tabs</div>${S.tabs.map((id) => { const s = S.sessions.get(id); return `<div class="hist" data-act="switch" data-sid="${id}">${logo(s?.j.agent, 14)}<div class="grow trunc t">${esc(tabTitle(id))}</div>${s?.busy ? dot("var(--accent)", "pulse") : ""}<span class="x" data-act="close-tab" data-sid="${id}">${icon("x-mark")}</span></div>`; }).join("")}</div>` : "";
   const [title, sub] = S.homeTab === "join" ? ["Join a session", "Paste the invite link someone sent you."] : ["Start a session", "Pick an agent, decide who runs it, then share the invite link."];
@@ -169,7 +169,7 @@ function homeView() {
 // ---- session --------------------------------------------------------------------------------------------------------------------------
 const newSess = (j, name) => ({ j, me: name || S.acct?.name || "", lines: [], busy: false, archived: false, room: { watchers: 0, busy: false, runner: j.role === "owner" ? j.mid : "", members: [] },
   members: [], images: {}, proposals: [], open: new Set(), queue: [], verdict: {}, invRole: "editor", copied: false, shared: false, confirmShare: false,
-  stats: { runs: 0, input: 0, cached: 0, output: 0, ms: 0, cost: 0, hasCost: false, limits: [], ctx: null, ctxMax: null }, folder: null, access: "files", draft: "", sel: 0, willing: false });
+  stats: { runs: 0, input: 0, cached: 0, output: 0, ms: 0, cost: 0, hasCost: false, limits: [], ctx: null, ctxMax: null }, folder: null, access: "files", draft: "", sel: 0, willing: false, attach: [], canReview: new Set(), undoable: false, catalog: null, warned: false, runStart: 0, byPerson: {}, lastWho: "" });
 
 function addUsage(st, u) {
   st.runs++; st.input += u.input || 0; st.cached += u.cached || 0; st.output += u.output || 0; st.ms += u.ms || 0;
@@ -219,87 +219,117 @@ function onEvent(sid, e) {
     }
     case "error": s.busy = false; s.lines.push({ k: "msg", who: "!", text: e.text || "", mid: null }); break;
   }
-  if (e.type === "done" && sid !== S.cur && !S.focused === false) { /* quiet: tab shows the busy dot going away */ }
+  onEventExtra(sid, s, e);
 }
 
-function toolRow(s, t) {
+function toolRow(s, t, readonly) {
   const open = s.open.has(t.id), has = !!t.detail;
   const state = t.status === "running" ? dot("var(--accent)", "pulse") : t.status === "error" ? `<span style="color:var(--danger)">✕</span>` : `<span style="color:var(--ok)">✓</span>`;
   const diffLines = (d) => d.split("\n").map((l) => `<div class="${l.startsWith("+ ") ? "add" : l.startsWith("- ") ? "del" : "muted"}">${esc(l)}</div>`).join("");
-  return `<div class="tool col" style="flex:none"><div class="head ${has ? "click" : ""}" ${has ? `data-act="tool" data-id="${esc(t.id)}"` : ""}><span class="state">${state}</span><span class="badge">${esc(t.name)}</span>
+  return `<div class="tool col" style="flex:none"><div class="head ${has ? "click" : ""}" ${has && !readonly ? `data-act="tool" data-id="${esc(t.id)}"` : ""}><span class="state">${state}</span><span class="badge">${esc(t.name)}</span>
     <span class="grow trunc" style="font-size:12px">${esc(t.summary)}</span>${has ? `<span class="faint" style="font-size:11px;padding-right:8px">${open ? "hide" : "show"}</span>` : ""}</div>${open && has ? `<div class="diffbox">${diffLines(t.detail)}</div>` : ""}</div>`;
 }
-function filesRow(s, l) {
+function filesRow(s, l, readonly) {
   const rows = l.files.slice(0, 12).map((f) => {
     const [b, c] = f.kind === "created" ? ["A", "var(--ok)"] : f.kind === "deleted" ? ["D", "var(--danger)"] : ["M", "var(--warn)"];
     const lines = (f.diff || "").split("\n"), adds = lines.filter((x) => x.startsWith("+ ")).length, dels = lines.filter((x) => x.startsWith("- ")).length;
-    return `<div class="f"><b style="width:12px;color:${c}">${b}</b><span class="grow trunc">${esc(f.path)}</span>${adds ? `<span style="color:var(--ok)">+${adds}</span>` : ""}${dels ? `<span style="color:var(--danger)">-${dels}</span>` : ""}</div>`;
+    const verdict = s.verdict[f.path], review = !readonly && runsHere(s) && verdict == null && s.canReview.has(f.path);
+    const small = (act, t, col) => `<button class="small" data-act="${act}" data-path="${esc(f.path)}" style="color:${col}">${t}</button>`;
+    const diff = f.diff ? `<div class="fdiff">${f.diff.split("\n").map((x) => `<div class="${x.startsWith("+ ") ? "add" : x.startsWith("- ") ? "del" : "muted"}">${esc(x)}</div>`).join("")}</div>` : "";
+    return `<div class="fwrap"><div class="f"><b style="width:12px;color:${c}">${b}</b><span class="grow trunc">${esc(f.path)}</span>${adds ? `<span style="color:var(--ok)">+${adds}</span>` : ""}${dels ? `<span style="color:var(--danger)">-${dels}</span>` : ""}
+      ${verdict != null ? `<span style="font-size:11px;color:${verdict ? "var(--ok)" : "var(--muted)"}">${verdict ? "kept" : "rejected"}</span>` : ""}${review ? `<span class="row" style="gap:4px">${small("keep-file", "Keep", "var(--ok)")}${small("reject-file", "Reject", "var(--danger)")}</span>` : ""}</div>${diff}</div>`;
   }).join("");
   return `<div class="filescard"><div class="hd">${l.files.length} file${l.files.length === 1 ? "" : "s"} changed</div>${rows}${l.files.length > 12 ? `<div class="more">and ${l.files.length - 12} more</div>` : ""}</div>`;
 }
 
-function sessionView(s) {
-  const owner = s.j.role === "owner", viewer = s.j.role === "viewer", here = runsHere(s), a = s.j.agent;
+function logHtml(s, opts = {}) {
+  const owner = s.j.role === "owner", viewer = s.j.role === "viewer", a = s.j.agent, readonly = !!opts.readonly;
   const known = [...people(s), tag(s.me)], me = tag(s.me);
-  const narrow = innerWidth < 760;
   const imgOf = (mid) => (mid && s.images[mid]) || (mid === s.j.mid ? S.acct?.image : null);
+  const hits = !readonly && S.ui.find ? findHits(s) : [];
+  const empty = s.lines.every((l) => l.k === "note");
+  const rows = s.lines.map((l, i) => {
+    let h;
+    if (l.k === "note") h = `<div class="note">${esc(l.text)}</div>`;
+    else if (l.k === "tool") h = toolRow(s, l.t, readonly);
+    else if (l.k === "files") h = filesRow(s, l, readonly);
+    else {
+      const mentionsMe = md.mentions(esc(l.text), known, me).includes("mention me");
+      if (l.k === "chat") h = `<div class="msg chat ${mentionsMe ? "mine" : ""}">${face(l.who, "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm">${esc(l.who)}</div><div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div></div></div>`;
+      else {
+        const isAgent = !l.mid && l.who === a, failed = l.who === "!";
+        h = `<div class="msg ${!isAgent && mentionsMe ? "mine" : ""}">${face(l.who, isAgent ? a : "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm ${failed ? "err" : isAgent ? "agent" : ""}">${failed ? "error" : esc(capital(l.who))}</div>
+          ${isAgent || failed ? `<div class="prose">${md.render(l.text, known, me)}</div>` : `<div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div>`}</div></div>`;
+      }
+    }
+    return hits.includes(i) ? `<div class="hit${hits[S.ui.findAt % hits.length] === i ? " cur" : ""}" data-hit="${i}">${h}</div>` : h;
+  }).join("");
+  const props = readonly ? "" : s.proposals.filter((p) => owner || p.mid === s.j.mid).map((p) => `<div class="proposal"><div>${esc(p.who || "")} · awaiting owner approval</div><div>${esc(p.text || "")}</div>
+    ${owner ? `<div class="row" style="gap:8px">${btn("quiet", "control", "Approve prompt", { data: ` data-action="approve" data-mid="${p.mid}" data-id="${p.id}"` })}${btn("quiet", "control", "Reject", { data: ` data-action="reject" data-mid="${p.mid}" data-id="${p.id}"` })}</div>` : ""}</div>`).join("");
+  return `<div class="log" ${readonly ? "" : `id="log" data-scroll="log"`} ${readonly ? `data-scroll="log-${esc(s.j.id)}"` : ""}>${empty ? `<div class="empty"><b>${viewer ? "Waiting for the first prompt" : "Nothing here yet"}</b><div class="muted">${viewer ? "You will see everything as it happens." : "Send a prompt and everyone in the session watches it run."}</div></div>` : ""}${rows}${props}${s.busy ? `<div class="working">${dot("var(--accent)", "pulse")}${capital(a)} is working</div>` : ""}</div>`;
+}
+
+function barHtml(s, narrow) {
+  const owner = s.j.role === "owner", a = s.j.agent, here = runsHere(s);
   const who = s.archived ? "Replay" : s.j.mode === "local" ? "Everyone runs locally" : here ? "You run the agent"
     : (() => { const m = s.room.members.find((x) => x.mid === s.room.runner); return m ? `${base(m.name)} runs the agent` : "Runner offline"; })();
-  const bar = `<div class="bar drag">${btn("ghost icon", "home", "", { icon: "arrow-left", title: "Back to sessions" })}
+  const tb = (act, text, on, icn) => `<button class="btn ghost${on ? " on" : ""}" data-act="${act}" title="${esc(text)}">${icn ? icon(icn) : ""}${narrow ? "" : esc(text)}</button>`;
+  return `<div class="bar drag">${btn("ghost icon", "home", "", { icon: "arrow-left", title: "Back to sessions" })}
     <div class="row" style="gap:8px;padding:0 4px;flex:none">${logo(a)}<b>${capital(a)}</b></div>${narrow ? "" : `<div class="who trunc">${esc(who)}</div>`}
-    ${here ? `<span class="rule"></span>${btn("ghost", "pick-folder", folderLabel(s.folder), { style: "max-width:150px", icon: "folder-open" })}${btn("ghost icon", "popup", "", { data: ' data-name="controls"', icon: "adjustments-horizontal", title: "Controls" })}` : ""}
+    ${here ? `<span class="rule"></span>${btn("ghost", "pick-folder", folderLabel(s.folder), { style: "max-width:150px", icon: "folder-open" })}
+      ${narrow ? "" : btn("ghost", "popup", modelLabel(a), { data: ' data-name="model"', style: "max-width:140px" })}
+      ${btn("ghost icon", "popup", "", { data: ' data-name="controls"', icon: "adjustments-horizontal", title: "Controls" })}
+      <span class="rule"></span>${tb("toggle-files", "Files", S.ui.files, "folder-open")}${tb("toggle-term", "Terminal", S.ui.term, "command-line")}${tb("toggle-browser", "Browser", S.ui.browser, "globe-alt")}${tb("popup-git", "Git", false, "code-bracket-square")}
+      ${s.undoable ? btn("ghost", "undo-last", "Undo last run", { icon: "arrow-path" }) : ""}` : ""}
     <span class="grow"></span>${narrow ? "" : `<div class="row muted" style="gap:8px;padding:0 8px;font-size:12px;flex:none">${dot("#3fb950")}${s.room.members.length} online</div>`}
-    <span class="muted" style="font-size:13px;padding:0 8px;flex:none">${esc(usageLabel(s.stats))}</span>
+    ${btn("ghost", "popup", usageLabel(s.stats), { data: ' data-name="usage"' })}
     ${btn("ghost icon", "popup", "", { data: ' data-name="theme"', icon: "swatch", title: "Theme" })}
     ${owner && !s.archived ? btn("primary", "popup", "Share", { data: ' data-name="share"', style: "height:30px;margin-left:4px" }) : `<span class="role">${esc(s.j.role)}</span>`}</div>`;
-  const tabs = S.tabs.length > 1 ? `<div class="tabs">${S.tabs.map((id) => `<div class="tab ${id === S.cur ? "on" : ""}" data-act="switch" data-sid="${id}">${logo(S.sessions.get(id)?.j.agent, 14)}<span class="trunc">${esc(tabTitle(id))}</span>${S.sessions.get(id)?.busy ? dot("var(--accent)", "pulse") : ""}<span class="x" data-act="close-tab" data-sid="${id}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
+}
 
-  let ppl = "";
-  if (!s.archived) {
-    ppl = s.room.members.map((p) => {
-      const state = p.typing ? "typing" : p.mid === s.room.runner && s.busy && s.j.mode === "host" ? "running" : "watching";
-      const give = owner && s.j.mode === "host" && !s.busy && p.willing && s.room.runner !== p.mid ? btn("quiet", "control", "Hand off", { data: ` data-action="handoff" data-mid="${p.mid}"`, style: "height:24px;font-size:12px" }) : "";
-      return `<div class="p">${face(base(p.name), "", imgOf(p.mid))}<span>${esc(base(p.name))} · ${state}</span>${give}</div>`;
-    }).join("");
-    if (s.room.watchers > 0) ppl += `<span class="muted">${s.room.watchers} watching on the web</span>`;
-    if (owner && s.j.mode === "host" && !s.busy && s.room.runner !== s.j.mid) ppl += btn("quiet", "control", "Take back agent", { data: ` data-action="handoff" data-mid="${s.j.mid}"`, style: "height:24px;font-size:12px" });
-    if (!owner && !viewer && s.j.mode === "host") {
-      const ready = S.agents[a] === "ready";
-      ppl += btn("quiet", "volunteer", s.willing ? "Stop offering to run" : ready ? "Offer to run on this computer" : "Agent unavailable on this computer", { style: "height:24px;font-size:12px" });
-    }
-  }
-  const empty = s.lines.every((l) => l.k === "note");
-  const rows = s.lines.map((l) => {
-    if (l.k === "note") return `<div class="note">${esc(l.text)}</div>`;
-    if (l.k === "tool") return toolRow(s, l.t);
-    if (l.k === "files") return filesRow(s, l);
-    const mentionsMe = md.mentions(esc(l.text), known, me).includes('mention me');
-    if (l.k === "chat") return `<div class="msg chat ${mentionsMe ? "mine" : ""}">${face(l.who, "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm">${esc(l.who)}</div><div class="txt">${md.mentions(esc(l.text), known, me)}</div></div></div>`;
-    const isAgent = !l.mid && l.who === a, failed = l.who === "!";
-    return `<div class="msg ${!isAgent && mentionsMe ? "mine" : ""}">${face(l.who, isAgent ? a : "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm ${failed ? "err" : isAgent ? "agent" : ""}">${failed ? "error" : esc(capital(l.who))}</div>
-      ${isAgent || failed ? `<div class="prose">${md.render(l.text, known, me)}</div>` : `<div class="txt">${md.mentions(esc(l.text), known, me)}</div>`}</div></div>`;
+function peopleHtml(s) {
+  if (s.archived) return "";
+  const owner = s.j.role === "owner", viewer = s.j.role === "viewer", a = s.j.agent;
+  const imgOf = (mid) => (mid && s.images[mid]) || (mid === s.j.mid ? S.acct?.image : null);
+  let ppl = s.room.members.map((p) => {
+    const state = p.typing ? "typing" : p.mid === s.room.runner && s.busy && s.j.mode === "host" ? "running" : "watching";
+    const give = owner && s.j.mode === "host" && !s.busy && p.willing && s.room.runner !== p.mid ? btn("quiet", "control", "Hand off", { data: ` data-action="handoff" data-mid="${p.mid}"`, style: "height:24px;font-size:12px" }) : "";
+    return `<div class="p">${face(base(p.name), "", imgOf(p.mid))}<span>${esc(base(p.name))} · ${state}</span>${give}</div>`;
   }).join("");
-  const props = s.proposals.filter((p) => owner || p.mid === s.j.mid).map((p) => `<div class="proposal"><div>${esc(p.who || "")} · awaiting owner approval</div><div>${esc(p.text || "")}</div>
-    ${owner ? `<div class="row" style="gap:8px">${btn("quiet", "control", "Approve prompt", { data: ` data-action="approve" data-mid="${p.mid}" data-id="${p.id}"` })}${btn("quiet", "control", "Reject", { data: ` data-action="reject" data-mid="${p.mid}" data-id="${p.id}"` })}</div>` : ""}</div>`).join("");
-  const log = `<div class="log" id="log" data-scroll="log">${empty ? `<div class="empty"><b>${viewer ? "Waiting for the first prompt" : "Nothing here yet"}</b><div class="muted">${viewer ? "You will see everything as it happens." : "Send a prompt and everyone in the session watches it run."}</div></div>` : ""}${rows}${props}${s.busy ? `<div class="working">${dot("var(--accent)", "pulse")}${capital(a)} is working</div>` : ""}</div>`;
+  if (s.room.watchers > 0) ppl += `<span class="muted">${s.room.watchers} watching on the web</span>`;
+  if (owner && s.j.mode === "host" && !s.busy && s.room.runner !== s.j.mid) ppl += btn("quiet", "control", "Take back agent", { data: ` data-action="handoff" data-mid="${s.j.mid}"`, style: "height:24px;font-size:12px" });
+  if (!owner && !viewer && s.j.mode === "host") {
+    const ready = S.agents[a] === "ready";
+    ppl += btn("quiet", "volunteer", s.willing ? "Stop offering to run" : ready ? "Offer to run on this computer" : "Agent unavailable on this computer", { style: "height:24px;font-size:12px" });
+  }
+  return `<div class="people">${ppl}</div>`;
+}
 
+function composerHtml(s, narrow) {
+  if (s.archived) return "";
+  const owner = s.j.role === "owner", viewer = s.j.role === "viewer", here = runsHere(s), a = s.j.agent;
   const sugg = suggestions(s);
-  const picker = sugg.length ? `<div class="sugg">${sugg.map(([n, d], i) => `<div class="theme-item ${i === s.sel ? "on" : ""}" data-act="sugg" data-i="${i}" style="margin:0"><span class="accent" style="font:12px var(--mono)">${esc(n)}</span><span class="muted trunc" style="font-size:12px">${esc(d)}</span></div>`).join("")}<div class="faint" style="font-size:11px;padding:4px 8px 0">Up and down to move, Tab or Enter to pick</div></div>` : "";
-  const hint = viewer ? "Watch-only link. Start a message with @name to talk to someone." : "Start with @name to message a teammate instead of the agent.";
+  const isCmd = /^[/$]/.test(s.draft);
+  const picker = sugg.length ? `<div class="sugg">${sugg.map(([n, d], i) => `<div class="theme-item ${i === s.sel ? "on" : ""}" data-act="sugg" data-i="${i}" style="margin:0"><span style="font:12px var(--mono);color:${isCmd ? "var(--fg)" : "var(--accent)"}">${esc(n)}</span><span class="muted trunc" style="font-size:12px">${esc(d)}</span></div>`).join("")}<div class="faint" style="font-size:11px;padding:4px 8px 0">Up and down to move, Tab or Enter to pick</div></div>` : "";
+  const hint = viewer ? "Watch-only link. Start a message with @name to talk to someone." : "Start with @name to message a teammate instead of the agent. Type / for skills and commands.";
   const st = s.stats;
   const meter = st.ctx == null ? "" : st.ctxMax ? (() => { const f = Math.min(1, st.ctx / st.ctxMax), c = f >= 0.9 ? "var(--danger)" : f >= 0.75 ? "var(--warn)" : "var(--accent)"; return `<div class="meter">Context ${fmtTokens(st.ctx)} of ${fmtTokens(st.ctxMax)}<div class="bar5"><i style="width:${Math.max(3, f * 100)}%;--c:${c}"></i></div></div>`; })() : `<div class="meter">Context ${fmtTokens(st.ctx)} tokens</div>`;
   const queue = s.queue.length ? `<div class="queue">${s.queue.map((q, i) => `<div class="row muted" style="gap:8px">Queued: <span class="trunc grow">${esc(q)}</span><span class="x" data-act="unqueue" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
-  const composer = s.archived ? "" : `<div class="composer">${queue}<div class="line"><div class="framed"><textarea id="prompt" rows="1" data-bind="draft" placeholder="${viewer ? "Message a teammate with @name" : `Prompt ${a}`}" spellcheck="false">${esc(s.draft)}</textarea></div>
+  const canAttach = here && !viewer && (s.j.mode === "local" || owner);
+  const chips = s.attach.length ? `<div class="row" style="gap:8px;flex-wrap:wrap">${s.attach.map((p, i) => `<div class="chip">${icon("paper-clip")}<span class="trunc" style="max-width:220px">${esc(p.split(/[\\/]/).pop())}</span><span class="x" data-act="unattach" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
+  return `${picker}<div class="composer">${queue}${chips}<div class="line"><div class="framed"><textarea id="prompt" rows="1" data-bind="draft" placeholder="${viewer ? "Message a teammate with @name" : `Prompt ${a}`}" spellcheck="false">${esc(s.draft)}</textarea></div>
+    ${canAttach ? btn("quiet", "attach", narrow ? "" : "Attach", { icon: narrow ? "paper-clip" : null }) : ""}${btn("quiet", "popup", narrow ? "Tools" : "Commands & tools", { data: ' data-name="tools"' })}${btn("quiet", "popup", "Prompts", { data: ' data-name="prompts"' })}
     ${s.busy && here ? `<button class="btn danger" data-act="stop" style="height:34px">${icon("stop")}Stop</button>` : btn("primary", "send", !owner && !viewer ? "Propose / send" : s.busy ? "Queue" : "Send")}</div>
     <div class="foot"><span class="faint grow" style="min-width:0">${hint}</span>${meter}</div></div>`;
-  return `<div class="session">${bar}${tabs}<div class="chatcol">${!s.archived ? `<div class="people">${ppl}</div>` : ""}${log}${S.err ? `<div style="padding:0 20px 8px">${banner()}</div>` : ""}${picker}${composer}</div></div>`;
 }
 
-function suggestions(s) {
-  const t = s.draft, m = t.match(/(?:^|\s)@([A-Za-z0-9_]*)$/);
-  if (!m) return [];
-  const q = m[1].toLowerCase();
-  return people(s).filter((p) => p.toLowerCase().startsWith(q) && p.toLowerCase() !== q).slice(0, 6).map((p) => [`@${p}`, p === s.j.agent ? "the agent" : "teammate"]);
+function sessionView(s) {
+  const narrow = innerWidth < 760, here = runsHere(s);
+  const tabs = S.tabs.length > 1 ? `<div class="tabs">${S.tabs.map((id) => `<div class="tab ${id === S.cur ? "on" : ""}" data-act="switch" data-sid="${id}">${logo(S.sessions.get(id)?.j.agent, 14)}<span class="trunc">${esc(tabTitle(id))}</span>${S.sessions.get(id)?.busy ? dot("var(--accent)", "pulse") : ""}<span class="x" data-act="close-tab" data-sid="${id}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
+  const other = innerWidth > 1000 && S.ui.split && S.ui.split !== S.cur ? S.sessions.get(S.ui.split) : null;
+  const split = other ? `<div class="splitpane"><div class="row sp-head">${logo(other.j.agent, 14)}<b class="grow trunc">${esc(tabTitle(other.j.id))}</b>${btn("ghost icon", "split-off", "", { icon: "x-mark", title: "Close split" })}</div>${logHtml(other, { readonly: true })}</div>` : "";
+  return `<div class="session">${barHtml(s, narrow)}${tabs}<div class="work">${here && S.ui.files ? filesPanel(s) : ""}
+    <div class="chatcol">${S.ui.find ? findBar(s) : ""}${peopleHtml(s)}${logHtml(s)}${here && S.ui.term ? termPanel() : ""}${S.err ? `<div style="padding:0 20px 8px">${banner()}</div>` : ""}${composerHtml(s, narrow)}</div>${split}${S.ui.browser ? browserPane() : ""}</div></div>`;
 }
 
 // ---- popups ---------------------------------------------------------------------------------------------------------------------------
@@ -312,12 +342,11 @@ function popup() {
       <div style="padding:0 0 4px">${FAMILIES.map((f, i) => { const t = f[dark ? "dark" : "light"]; return `<div class="theme-item ${i === cur ? "on" : ""}" data-act="theme" data-i="${i}"><span class="sw"><i style="background:${hex(t.bg)}"></i><i style="background:${hex(t.surface)}"></i><i style="background:${hex(t.accent)}"></i></span><span class="grow">${f.name}</span>${i === cur ? `<span class="accent" style="font-size:11px">selected</span>` : ""}</div>`; }).join("")}</div>`);
   }
   const s = sess();
-  if (p === "controls" && s) return wrap(300, `<div class="pad"><div class="label">Agent access</div>${seg("sess-access", LEVELS, s.access)}<div class="muted" style="font-size:12px">${levelNote(s.access)}</div><div class="faint" style="font-size:11px">Takes effect on the next prompt.</div></div>`);
   if (p === "share" && s) return wrap(280, `<div class="pad"><div class="label">Links expire after</div><div class="row" style="flex-wrap:wrap;gap:4px">${LINK_TIMES.map(([m, t]) => `<button class="btn quiet ${S.linkMins === m ? "on" : ""}" data-act="link-mins" data-m="${m}" style="height:26px;font-size:12px;padding:0 8px;${S.linkMins === m ? "background:var(--raised);border-color:var(--accent)" : ""}">${t}</button>`).join("")}</div>
     <div class="faint" style="font-size:11px">Revoke a link any time. A session still ends 24 hours after it starts.</div><div class="hr"></div>
     <div class="label">Invite a teammate</div>${seg("inv", [["editor", "Can edit"], ["viewer", "Watch only"]], s.invRole)}${btn("quiet", "invite", s.copied ? "Link copied" : "Copy invite link", { style: "justify-content:flex-start" })}<div class="hr"></div>
     <div class="label">Read-only page</div>${btn("quiet", "share-web", s.shared ? "Browser link copied" : "Copy read-only link", { style: "justify-content:flex-start" })}${s.shared ? btn("quiet", "revoke-web", "Revoke link") : ""}</div>`);
-  return "";
+  return popupMore(p, s, wrap);
 }
 
 // ---- render ---------------------------------------------------------------------------------------------------------------------------
@@ -341,6 +370,7 @@ function render() {
   });
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (keep[focusId]) try { el.setSelectionRange(keep[focusId][1], keep[focusId][2]); } catch {} } }
   const ta = document.getElementById("prompt"); if (ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; }
+  afterRender();
 }
 let queued = false;
 const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); } };
@@ -351,10 +381,11 @@ async function refreshHistory() { S.history = (await mb.boot()).history; }
 async function openJoined(j, extra = {}) {
   const s = Object.assign(newSess(j, S.acct.name), extra);
   if (!S.sessions.has(j.id)) { S.sessions.set(j.id, s); if (!S.tabs.includes(j.id)) S.tabs.push(j.id); }
-  S.cur = j.id; S.err = ""; await refreshHistory(); render();
+  S.cur = j.id; S.err = ""; await refreshHistory(); render(); onOpen(S.sessions.get(j.id));
 }
 function closeLocal(sid) {
-  S.sessions.delete(sid); S.tabs = S.tabs.filter((t) => t !== sid);
+  S.sessions.delete(sid); S.tabs = S.tabs.filter((t) => t !== sid); if (S.ui.split === sid) S.ui.split = null;
+  if (!S.tabs.length) { S.ui.browser = false; mb.browserClose(); }
   if (S.cur === sid) S.cur = null;
 }
 async function sendPrompt() {
@@ -364,13 +395,15 @@ async function sendPrompt() {
   const chat = !!m && people(s).some((p) => p.toLowerCase() === m[1].toLowerCase() && p !== s.j.agent);
   const hold = !chat && s.busy && s.j.role === "owner";
   if (!chat) {
+    if (S.budget.stop && extrasExceeded(s.stats.hasCost ? s.stats.cost : null, s.stats.limits.length ? Math.max(...s.stats.limits.map((l) => l.pct)) : null)) { S.err = "Budget reached. Raise the limit in Usage to keep prompting."; return render(); }
     if (s.j.role === "viewer") { S.err = "This link is watch-only. Start with @name to message someone."; return render(); }
     if (s.j.mode === "local" && S.agents[s.j.agent] !== "ready") { S.err = `local mode runs ${s.j.agent} on your machine, but it is ${S.agents[s.j.agent] || "still being checked"}`; return render(); }
   }
   S.err = ""; s.draft = ""; s.sel = 0;
+  const body = chat || !s.attach.length ? text : `${text}\n\nAttached files:\n${s.attach.splice(0).join("\n")}`;
   (S.promptHist ||= []); if (!chat && S.promptHist[S.promptHist.length - 1] !== text) S.promptHist.push(text); S.hpos = null;
-  if (hold) { s.queue.push(text); return render(); }
-  try { await (chat ? mb.chat(s.j.id, text) : mb.prompt(s.j.id, text)); } catch (e) { fail(e); }
+  if (hold) { s.queue.push(body); return render(); }
+  try { await (chat ? mb.chat(s.j.id, body) : mb.prompt(s.j.id, body)); } catch (e) { fail(e); }
   render();
 }
 const copy = (t) => navigator.clipboard.writeText(t).catch(() => {});
@@ -429,18 +462,20 @@ const acts = {
 };
 function applySugg(i) {
   const s = sess(), list = suggestions(s); if (!list[i]) return;
-  s.draft = s.draft.replace(/@[A-Za-z0-9_]*$/, list[i][0] + " "); s.sel = 0; render();
+  s.draft = list[i][0].startsWith("@") ? s.draft.replace(/@[A-Za-z0-9_]*$/, list[i][0] + " ") : list[i][0] + " "; s.sel = 0; render();
   const ta = document.getElementById("prompt"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 
 document.addEventListener("click", (ev) => {
-  const a = ev.target.closest("a[data-link]"); if (a) { ev.preventDefault(); window.open(a.dataset.link); return; }
+  const a = ev.target.closest("a[data-link],a[data-path]");
+  if (a) { ev.preventDefault(); if (a.dataset.link) openBrowserAt(a.dataset.link); else if (sess() && runsHere(sess())) openFile(a.dataset.path); return; }
   const el = ev.target.closest("[data-act]"); if (!el) return;
   const fn = acts[el.dataset.act]; if (fn) fn(el.dataset, ev, el);
 });
 document.addEventListener("input", (ev) => {
   const key = ev.target.dataset && ev.target.dataset.bind; if (!key) return;
   if (key === "draft") { const s = sess(); s.draft = ev.target.value; s.sel = 0; mb.typing(s.j.id); schedule(); return; }
+  if (bindHook(key, ev.target.value)) return;
   S[key] = ev.target.value;
   if (key === "hsearch") schedule();
 });
@@ -471,13 +506,3 @@ mb.onLink(async (url) => {
   try { await openJoined(await mb.join(url, S.acct.name)); } catch (e) { fail(e); }
 });
 
-(async () => {
-  const b = await mb.boot();
-  Object.assign(S, { acct: b.account, theme: b.theme, history: b.history, server: b.server, platform: b.platform, version: b.version });
-  S.theme.family = FAMILIES[famIndex(S.theme.family)].name;
-  S.welcome = !b.account;
-  document.body.classList.toggle("mac", b.platform === "darwin");
-  applyTheme(); render();
-  mb.agents().then((a) => { S.agents = a; render(); });
-  mb.update().then((u) => { if (u) { S.update = u.version; render(); } });
-})();

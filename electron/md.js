@@ -12,15 +12,24 @@
     });
   }
 
+  /** Web addresses and file paths in plain (already escaped) text become clickable. */
+  function linkify(t) {
+    return t.replace(/https?:\/\/[^\s<>"')]+|(?<![\w/.:-])(?:\.{0,2}\/)?(?:[\w.-]+\/)+[\w.-]+\.\w+(?::\d+){0,2}(?![\w/])/g,
+      (m) => (m.startsWith("http") ? `<a href="${m}" data-link="${m}">${m}</a>` : `<a href="#" data-path="${m}">${m}</a>`));
+  }
+
   function inline(s, known, me) {
-    const codes = [];
+    const codes = [], links = [];
     let t = esc(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
-    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, url) =>
-      /^https?:\/\//.test(url) ? `<a href="${url}" data-link="${url}">${text}</a>` : text);
+    t = t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text, url) => {
+      links.push(/^https?:\/\//.test(url) ? `<a href="${url}" data-link="${url}">${text}</a>` : text);
+      return `\u0001${links.length - 1}\u0001`;
+    });
+    t = linkify(t);
     t = t.replace(/\*\*\*([^*]+)\*\*\*/g, "<b><i>$1</i></b>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
       .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>").replace(/(^|[^\w])_([^_\s][^_]*?)_(?![\w])/g, "$1<i>$2</i>");
     t = mentions(t, known, me);
-    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+    return t.replace(/\u0001(\d+)\u0001/g, (_, i) => links[i]).replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
   }
 
   function render(text, known = [], me = "") {
@@ -34,7 +43,8 @@
         const body = []; i++;
         while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
         i++; // closing fence; an unclosed one (still streaming) just ends the text
-        out.push(`<pre class="code">${fence[1].trim() ? `<span class="lang">${esc(fence[1].trim())}</span>` : ""}<code>${esc(body.join("\n"))}</code></pre>`);
+        const src = body.join("\n");
+        out.push(`<pre class="code"><span class="codebtns">${fence[1].trim() ? `<span class="lang">${esc(fence[1].trim())}</span>` : ""}<button data-act="copy-code" data-code="${esc(src)}">Copy</button><button data-act="run-code" data-code="${esc(src)}">Run</button></span><code>${esc(src)}</code></pre>`);
         continue;
       }
       const h = l.match(/^(#{1,6})\s+(.*)$/);
@@ -67,5 +77,5 @@
     return out.join("");
   }
 
-  window.md = { render, esc, mentions };
+  window.md = { render, esc, mentions, linkify };
 })();
