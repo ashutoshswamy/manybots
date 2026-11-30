@@ -72,6 +72,20 @@ handle("boot", () => ({
   server: account?.server || DEFAULT_SERVER, platform: process.platform, version: app.getVersion(),
 }));
 handle("agents", async () => Object.fromEntries(await Promise.all(AGENTS.map(async (a) => [a, await agent.check(a)]))));
+// Sign in to an agent CLI: its own login opens the browser page. Antigravity has no such command, so it needs a terminal.
+const logins = new Map();
+handle("agent-login", (a) => {
+  if (a === "antigravity") return "terminal";
+  const bin = agent.find(a); if (!bin) throw new Error(`${a} is not installed`);
+  if (logins.has(a)) return "running";
+  const dirs = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"];
+  const c = require("child_process").spawn(bin, a === "claude" ? ["auth", "login"] : ["login"], { stdio: "ignore", env: { ...process.env, PATH: [process.env.PATH, ...dirs].filter(Boolean).join(path.delimiter) } });
+  const done = () => { clearTimeout(t); if (logins.delete(a)) send("agent-login-done", a); };
+  const t = setTimeout(() => c.kill(), 5 * 60000);
+  c.on("exit", done); c.on("error", done);
+  logins.set(a, c);
+  return "started";
+});
 handle("set-theme", (t) => history.saveTheme(t));
 
 handle("signin", async (server) => {

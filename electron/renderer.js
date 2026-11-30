@@ -34,7 +34,7 @@ const S = {
   acct: null, theme: { family: "manybots", mode: "system" }, server: "", history: [], platform: "", version: "",
   agents: {}, welcome: true, homeTab: "start", agent: "claude", mode: "host", folder: null, access: "files",
   link: "", name: "", code: "", hsearch: "", confirmClear: false, err: "", busyAuth: false,
-  carry: null, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
+  carry: null, loggingIn: {}, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
 };
 const sess = () => S.sessions.get(S.cur);
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -64,6 +64,8 @@ function face(who, agent, img) {
   const h = [...who].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0);
   return `<div class="face" style="background:${who === "!" ? "var(--danger)" : colors[h % 3]}">${esc(who === "!" ? "!" : (who[0] || "").toUpperCase())}</div>`;
 }
+/** A sign-in button for an agent whose CLI is installed but not logged in. */
+const loginBtn = (a, st) => (st === "not logged in" ? `<button class="small login" data-act="agent-login" data-agent="${a}">${S.loggingIn[a] ? "Waiting…" : "Sign in"}</button>` : "");
 function statusLook(st) {
   return { ready: ["var(--ok)", "ready"], "not logged in": ["var(--warn)", "not logged in"], "not installed": ["var(--danger)", "not installed"] }[st] || ["var(--faint)", "checking"];
 }
@@ -125,7 +127,7 @@ function startPanel() {
   const picks = AGENTS.map((a) => {
     const on = S.agent === a, [c, t] = statusLook(S.agents[a]);
     return `<div class="pick agent ${on ? "on" : ""}" data-act="pick-agent" data-agent="${a}"><div class="row" style="justify-content:space-between">${logo(a, 22)}${on ? icon("check", "accent") : ""}</div>
-      <div class="col" style="gap:2px"><b>${capital(a)}</b><div class="row muted" style="gap:8px;font-size:12px">${dot(c)}${t}</div></div></div>`;
+      <div class="col" style="gap:2px"><b>${capital(a)}</b><div class="row muted" style="gap:8px;font-size:12px">${dot(c)}${t}</div>${loginBtn(a, S.agents[a])}</div></div>`;
   }).join("");
   const modes = [["host", "Host runs", "Every prompt runs on your machine and your plan. Guests need nothing installed."],
     ["local", "Everyone runs their own", "Each person's prompts run on their own machine and plan. Everyone needs the agent installed, and files stay local."]]
@@ -159,7 +161,7 @@ function homeView() {
     ${S.history.length ? `<input class="input" id="hsearch" data-bind="hsearch" value="${esc(S.hsearch)}" placeholder="Search sessions" autocomplete="off">` : ""}
     ${!S.history.length ? `<div class="faint" style="font-size:12px">Sessions you start or join show up here.</div>` : !hist.length ? `<div class="faint" style="font-size:12px">No session mentions that.</div>` : ""}
     ${hist.map((e) => `<div class="hist" data-act="reopen" data-sid="${e.joined.id}">${logo(e.joined.agent, 14)}<div class="col grow"><div class="trunc t">${esc(e.title || capital(e.joined.agent) + " session")}</div><div class="trunc s">${esc(e.joined.role)} · ${ago(e.ts)}${q && !(e.title || "").toLowerCase().includes(q) ? " · found in the conversation" : ""}</div></div></div>`).join("")}</div>`;
-  const machine = `<div class="sect" style="gap:8px"><div class="label">On this machine</div>${AGENTS.map((a) => { const [c, t] = statusLook(S.agents[a]); return `<div class="status">${logo(a, 14)}<span>${capital(a)}</span>${dot(c)}<span class="muted" style="font-size:12px">${t}</span></div>`; }).join("")}</div>`;
+  const machine = `<div class="sect" style="gap:8px"><div class="label">On this machine</div>${AGENTS.map((a) => { const [c, t] = statusLook(S.agents[a]); return `<div class="status" style="flex-wrap:wrap">${logo(a, 14)}<span>${capital(a)}</span>${dot(c)}<span class="muted" style="font-size:12px">${t}</span>${loginBtn(a, S.agents[a])}</div>`; }).join("")}</div>`;
   const open = S.tabs.length ? `<div class="sect"><div class="label">Open tabs</div>${S.tabs.map((id) => { const s = S.sessions.get(id); return `<div class="hist" data-act="switch" data-sid="${id}">${logo(s?.j.agent, 14)}<div class="grow trunc t">${esc(tabTitle(id))}</div>${s?.busy ? dot("var(--accent)", "pulse") : ""}<span class="x" data-act="close-tab" data-sid="${id}">${icon("x-mark")}</span></div>`; }).join("")}</div>` : "";
   const [title, sub] = S.homeTab === "join" ? ["Join a session", "Paste the invite link someone sent you."] : ["Start a session", "Pick an agent, decide who runs it, then share the invite link."];
   return `<div class="home">${themeFab()}
@@ -434,6 +436,14 @@ const acts = {
   "clear-no": () => { S.confirmClear = false; render(); },
   "clear-yes": async () => { await mb.clearLocal(); S.history = []; S.confirmClear = false; render(); },
   "home-tab": (d) => { S.homeTab = d.tab; S.err = ""; render(); },
+  "agent-login": async (d, ev) => {
+    ev.stopPropagation(); const a = d.agent;
+    try {
+      const how = await mb.agentLogin(a);
+      if (how === "terminal") { S.err = "Antigravity signs in from a terminal: run `agy`, sign in, then come back."; const s = sess(); if (s && runsHere(s)) { S.ui.term = true; render(); runInTerminal("agy"); } return render(); }
+      S.loggingIn[a] = true; S.err = ""; render();
+    } catch (e) { fail(e); }
+  },
   "pick-agent": (d) => { S.agent = d.agent; render(); },
   "pick-mode": (d) => { S.mode = d.mode; render(); },
   seg: (d) => {

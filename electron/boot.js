@@ -6,6 +6,7 @@
   document.body.classList.toggle("mac", b.platform === "darwin");
   applyTheme(); render();
   mb.agents().then((a) => { S.agents = a; render(); });
+  mb.onLoginDone((a) => { S.loggingIn[a] = false; mb.agents().then((x) => { S.agents = x; render(); }); });
   mb.budgetGet().then((x) => (S.budget = x)); mb.promptsGet().then((x) => (S.prompts = x)); mb.indexGet().then((x) => (S.index = x));
   AGENTS.forEach(loadCfg);
   mb.update().then((u) => { if (u) { S.update = u.version; render(); } });

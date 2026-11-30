@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 const call = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 const on = (ch) => (fn) => ipcRenderer.on(ch, (_e, ...a) => fn(...a));
-const names = ["boot", "agents", "set-theme", "signin", "redeem", "signout", "clear-local", "create", "join", "reopen", "close", "forget",
+const names = ["boot", "agents", "agent-login", "set-theme", "signin", "redeem", "signout", "clear-local", "create", "join", "reopen", "close", "forget",
   "carry", "prompt", "chat", "stop", "typing", "willing", "invite", "share", "revoke-share", "control", "set-access", "pick-folder", "open-account", "update", "open-release",
   "models-options", "models-settings", "models-update", "catalog", "commands-scan", "files-root", "files-list", "files-read", "files-write",
   "git-status", "git-commit", "git-push", "undo-paths", "undo-keep", "undo-reject", "undo-last", "undo-has",
@@ -10,6 +10,6 @@ const names = ["boot", "agents", "set-theme", "signin", "redeem", "signout", "cl
 
 contextBridge.exposeInMainWorld("mb", {
   ...Object.fromEntries(names.map((n) => [n.replace(/-(\w)/g, (_, c) => c.toUpperCase()), call(n)])),
-  onEvent: on("event"), onRoom: on("room"), onLink: on("link"), onUpdate: on("update"), onFocus: on("focus"),
+  onEvent: on("event"), onRoom: on("room"), onLink: on("link"), onUpdate: on("update"), onFocus: on("focus"), onLoginDone: on("agent-login-done"),
   onTermData: on("term-data"), onTermExit: on("term-exit"), onBrowser: on("browser-state"),
 });
