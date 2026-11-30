@@ -218,7 +218,7 @@ function paletteItems(s) {
 }
 function palettePopup(s, wrap) {
   const items = paletteItems(s), sel = Math.min(S.pal.sel, Math.max(0, items.length - 1));
-  return `<div class="pop-back" data-act="popup-close" style="align-items:flex-start;padding-top:12vh"><div class="pop" style="--w:520px" data-stop><div class="pad" style="padding-bottom:4px"><input class="input" id="palq" data-bind="palq" value="${esc(S.pal.q)}" placeholder="Type a command" autocomplete="off"></div>
+  return `<div class="pop-back" data-act="popup-close" style="align-items:flex-start;padding-top:12vh"><div class="pop" style="--w:520px" data-stop data-scroll="pop-palette"><div class="pad" style="padding-bottom:4px"><input class="input" id="palq" data-bind="palq" value="${esc(S.pal.q)}" placeholder="Type a command" autocomplete="off"></div>
     <div class="tlist" style="max-height:340px;padding:0 4px 4px">${items.map((x, i) => `<div class="theme-item ${i === sel ? "on" : ""}" data-act="pal-run" data-i="${i}" style="margin:0"><span class="grow">${esc(x.label)}</span><span class="faint" style="font-size:11px">${esc(x.hint)}</span></div>`).join("") || `<div class="faint" style="padding:8px">No match.</div>`}</div></div></div>`;
 }
 

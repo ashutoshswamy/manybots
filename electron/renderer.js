@@ -337,7 +337,7 @@ function sessionView(s) {
 // ---- popups ---------------------------------------------------------------------------------------------------------------------------
 function popup() {
   const p = S.popup; if (!p) return "";
-  const wrap = (w, body) => `<div class="pop-back" data-act="popup-close"><div class="pop" style="--w:${w}px" data-stop>${body}</div></div>`;
+  const wrap = (w, body) => `<div class="pop-back" data-act="popup-close"><div class="pop" style="--w:${w}px" data-stop data-scroll="pop-${p}">${body}</div></div>`;
   if (p === "theme") {
     const dark = isDark(), cur = famIndex(S.theme.family);
     return wrap(300, `<div class="head"><div class="small">Appearance</div>${seg("look", [["system", "Auto"], ["dark", "Dark"], ["light", "Light"]], S.theme.mode)}<div class="small" style="padding-top:4px">Color theme</div></div>
