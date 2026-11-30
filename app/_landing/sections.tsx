@@ -16,7 +16,7 @@ import FooterWord from "./footer-word";
 import InstallFlow from "./install-flow";
 import { logos, testimonials } from "./proof";
 
-export const wrap = "mx-auto w-full max-w-[1200px] px-5 md:px-8";
+export const wrap = "mx-auto w-full max-w-[1200px] px-5 md:px-8 min-[1800px]:max-w-[1400px] min-[2400px]:max-w-[1600px]";
 export const h2 = "display text-[clamp(2rem,4.2vw,3.25rem)]";
 export const lead = "mt-4 max-w-[52ch] text-lg text-muted";
 const section = "py-24 md:py-32";

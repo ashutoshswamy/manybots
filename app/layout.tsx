@@ -25,6 +25,7 @@ const bricolage = localFont({
 
 // The browser's address bar and tab strip follow the page. These are the defaults; picking a theme updates them (theme-apply.ts).
 export const viewport: Viewport = {
+  width: "device-width", initialScale: 1, viewportFit: "cover", // cover + safe-area padding (globals.css) keeps content clear of notches and rounded corners
   themeColor: [{ media: "(prefers-color-scheme: dark)", color: "#131316" }, { media: "(prefers-color-scheme: light)", color: "#fbf9fa" }],
 };
 

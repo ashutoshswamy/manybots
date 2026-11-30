@@ -60,6 +60,10 @@
 }
 
 html, body { overflow-x: clip; }
+/* No auto-inflated text in landscape phones; keep content out of notches and home bars. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); padding-bottom: env(safe-area-inset-bottom); }
+img, svg, video, canvas { max-width: 100%; }
 html { scroll-behavior: smooth; }
 /* grid children may shrink below their content, so wide code lines scroll inside their frame instead of widening the page */
 .grid > * { min-width: 0; }
@@ -111,3 +115,14 @@ h1, h2, h3 { font-family: var(--font-bricolage), var(--font-dm-sans), ui-sans-se
 input, textarea, [contenteditable] { caret-color: var(--accent); }
 html { scrollbar-color: var(--border) var(--bg); scrollbar-width: thin; }
 a { text-underline-offset: 0.2em; }
+
+/* Clerk derives its button shades from the palette variables and renders the primary button washed out (dark text on a faded gradient). Pin it to the accent. */
+.cl-formButtonPrimary, .cl-formButtonPrimary:hover, .cl-formButtonPrimary:focus-visible {
+  background: var(--accent) !important; background-image: none !important; color: var(--on-accent) !important; box-shadow: none !important; opacity: 1;
+}
+.cl-formButtonPrimary:hover { opacity: 0.9; }
+.cl-formButtonPrimary:disabled { opacity: 0.5; }
+.cl-formButtonPrimary::before, .cl-formButtonPrimary::after { display: none !important; }
+.cl-formButtonPrimary svg { color: var(--on-accent) !important; }
+/* the card must not clip its own content on short screens */
+.cl-card, .cl-cardBox { max-width: 100%; overflow: visible; }

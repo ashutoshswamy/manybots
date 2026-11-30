@@ -17,7 +17,7 @@ async function Session({ params }: WatchProps) {
 
 export default function Page(props: WatchProps) {
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-5 py-10 sm:px-8">
+    <main className="mx-auto min-h-[100dvh] max-w-3xl px-5 py-10 sm:px-8">
       <h1 className="mb-6 text-3xl font-semibold">Session transcript</h1>
       <Suspense fallback={<p>Loading transcript…</p>}><Session {...props} /></Suspense>
     </main>
