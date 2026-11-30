@@ -97,7 +97,7 @@ function signInView() {
     <div class="col" style="gap:4px"><h2>Sign in to continue</h2><div class="muted">Sessions, usage and stats belong to your account. Signing in opens your browser.</div></div>
     ${field("Relay server", "server", S.server)}
     <div class="row">${btn("primary", "signin", S.busyAuth ? "Waiting for the browser…" : "Sign in with browser", { dis: S.busyAuth })}</div>
-    <div class="rule"><div class="muted" style="font-size:12px">If the app does not open by itself, paste the code shown in the browser.</div>
+    <div class="paste"><div class="muted" style="font-size:12px">If the app does not open by itself, paste the code shown in the browser.</div>
       <div class="row" style="gap:8px"><input class="input grow" id="code" data-bind="code" value="${esc(S.code)}" autocomplete="off" spellcheck="false">${btn("quiet", "redeem", "Continue", { style: "height:36px" })}</div></div>
     ${banner()}</div></div>`;
 }
