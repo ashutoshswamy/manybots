@@ -342,7 +342,7 @@ function popup() {
   const wrap = (w, body) => `<div class="pop-back" data-act="popup-close"><div class="pop" style="--w:${w}px" data-stop data-scroll="pop-${p}">${body}</div></div>`;
   if (p === "theme") {
     const dark = isDark(), cur = famIndex(S.theme.family);
-    return wrap(300, `<div class="head"><div class="small">Appearance</div>${seg("look", [["system", "Auto"], ["dark", "Dark"], ["light", "Light"]], S.theme.mode)}<div class="small" style="padding-top:4px">Color theme</div></div>
+    return wrap(300, `<div class="head"><div class="sub">Appearance</div>${seg("look", [["system", "Auto"], ["dark", "Dark"], ["light", "Light"]], S.theme.mode)}<div class="sub" style="padding-top:4px">Color theme</div></div>
       <div style="padding:0 0 4px">${FAMILIES.map((f, i) => { const t = f[dark ? "dark" : "light"]; return `<div class="theme-item ${i === cur ? "on" : ""}" data-act="theme" data-i="${i}"><span class="sw"><i style="background:${hex(t.bg)}"></i><i style="background:${hex(t.surface)}"></i><i style="background:${hex(t.accent)}"></i></span><span class="grow">${f.name}</span>${i === cur ? `<span class="accent" style="font-size:11px">selected</span>` : ""}</div>`; }).join("")}</div>`);
   }
   const s = sess();
