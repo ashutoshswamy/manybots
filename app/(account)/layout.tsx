@@ -6,11 +6,11 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   return (
     <Suspense>
       <ClerkProvider appearance={{ variables: {
-        colorPrimary: "var(--accent)", colorPrimaryForeground: "var(--on-accent)", colorBackground: "var(--surface)", colorForeground: "var(--text)",
-        colorMuted: "var(--raised)", colorMutedForeground: "var(--muted)", colorInputForeground: "var(--text)", colorNeutral: "var(--text)",
-        colorDanger: "var(--danger)", colorSuccess: "var(--ok)", colorWarning: "var(--warn)",
+        colorPrimary: "var(--c-accent)", colorPrimaryForeground: "var(--c-on-accent)", colorBackground: "var(--c-surface)", colorForeground: "var(--c-text)",
+        colorMuted: "var(--c-raised)", colorMutedForeground: "var(--c-muted)", colorInputForeground: "var(--c-text)", colorNeutral: "var(--c-text)",
+        colorDanger: "var(--c-danger)", colorSuccess: "var(--c-ok)", colorWarning: "var(--c-warn)",
         borderRadius: "8px", fontFamily: "var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif",
-      } }}>{children}</ClerkProvider>
+      }, elements: { rootBox: { width: "100%", maxWidth: "25rem" }, cardBox: { width: "100%", maxWidth: "100%" } } }}>{children}</ClerkProvider>
     </Suspense>
   );
 }

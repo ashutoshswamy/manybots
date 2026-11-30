@@ -116,13 +116,6 @@ input, textarea, [contenteditable] { caret-color: var(--accent); }
 html { scrollbar-color: var(--border) var(--bg); scrollbar-width: thin; }
 a { text-underline-offset: 0.2em; }
 
-/* Clerk derives its button shades from the palette variables and renders the primary button washed out (dark text on a faded gradient). Pin it to the accent. */
-.cl-formButtonPrimary, .cl-formButtonPrimary:hover, .cl-formButtonPrimary:focus-visible {
-  background: var(--accent) !important; background-image: none !important; color: var(--on-accent) !important; box-shadow: none !important; opacity: 1;
-}
-.cl-formButtonPrimary:hover { opacity: 0.9; }
-.cl-formButtonPrimary:disabled { opacity: 0.5; }
-.cl-formButtonPrimary::before, .cl-formButtonPrimary::after { display: none !important; }
-.cl-formButtonPrimary svg { color: var(--on-accent) !important; }
-/* the card must not clip its own content on short screens */
-.cl-card, .cl-cardBox { max-width: 100%; overflow: visible; }
+/* Clerk defines its own --accent, --text, --muted... from the appearance variables. Pointing those at our same-named variables makes them
+   refer to themselves (invalid, so transparent buttons). Alias under other names and hand Clerk the aliases. */
+:root { --c-accent: var(--accent); --c-on-accent: var(--on-accent); --c-surface: var(--surface); --c-text: var(--text); --c-raised: var(--raised); --c-muted: var(--muted); --c-danger: var(--danger); --c-ok: var(--ok); --c-warn: var(--warn); }
