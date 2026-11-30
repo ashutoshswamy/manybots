@@ -88,10 +88,14 @@ handle("agent-login", (a) => {
 });
 handle("set-theme", (t) => history.saveTheme(t));
 
+let signinUrl = null;
+handle("signin-open", () => { if (signinUrl) shell.openExternal(signinUrl); });
 handle("signin", async (server) => {
   server = (server || DEFAULT_SERVER).trim().replace(/\/+$/, "");
   const h = await auth.listen();
-  shell.openExternal(`${server}/auth/desktop?port=${h.port}&state=${h.state}`);
+  signinUrl = `${server}/auth/desktop?port=${h.port}&state=${h.state}`;
+  send("signin-url", signinUrl); // shown in the window so it can be copied if the browser does not open
+  shell.openExternal(signinUrl);
   const code = await h.wait(server, 300000);
   if (!code) throw new Error("sign-in timed out");
   account = await auth.exchange(server, code); store.save(account);

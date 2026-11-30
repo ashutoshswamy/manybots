@@ -218,3 +218,5 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .pop .card { background: transparent; }
 .prose .lang { position: static; }
 .small.login { white-space: nowrap; flex: none; align-self: flex-start; color: var(--accent); border-color: var(--accent); margin-top: 2px; } .status .small.login { margin: 0 0 0 4px; }
+.urlbox { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.urltext { font: 12px/1.5 var(--mono); word-break: break-all; user-select: text; color: var(--muted); max-height: 7.5em; overflow: auto; }
