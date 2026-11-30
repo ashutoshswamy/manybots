@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SignIn } from "@clerk/nextjs";
 import { Wordmark } from "@/app/_landing/wordmark";
 
@@ -6,6 +7,7 @@ export default function Page() {
     <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-6 bg-bg p-6 text-fg">
       <Wordmark className="text-2xl" />
       <SignIn fallbackRedirectUrl="/dashboard" signUpUrl="/sign-up" />
+      <p className="text-sm text-muted">New to manybots? <Link href="/sign-up" className="font-medium text-accent hover:underline">Create an account</Link></p>
     </main>
   );
 }
