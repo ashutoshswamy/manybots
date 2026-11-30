@@ -1,0 +1,27 @@
+name: windows-release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  MANYBOTS_REPO: ${{ github.repository }}
+  MANYBOTS_SERVER: https://manybots.online
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop }
+      - name: Build and package
+        shell: bash
+        run: |
+          rm -f /usr/bin/link  # Git Bash's link shadows MSVC's link.exe
+          sh scripts/package-windows.sh
+      - name: Publish release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" --clobber public/downloads/manybots-windows-x86_64-setup.exe public/downloads/manybots-windows-x86_64-setup.exe.sha256

@@ -42,6 +42,6 @@ Root: HKCU; Subkey: "Software\\Classes\\manybots"; ValueType: string; ValueData:
 Root: HKCU; Subkey: "Software\\Classes\\manybots"; ValueName: "URL Protocol"; ValueType: string; ValueData: ""
 Root: HKCU; Subkey: "Software\\Classes\\manybots\\shell\\open\\command"; ValueType: string; ValueData: """{app}\\manybots.exe"" ""%1"""
 ISS
-ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+ISCC=${ISCC:-"/c/Program Files (x86)/Inno Setup 6/ISCC.exe"}
 "$ISCC" "$(cygpath -w "$PWD/desktop/target/setup.iss")" >/dev/null
 (cd public/downloads && sha256sum manybots-windows-x86_64-setup.exe > manybots-windows-x86_64-setup.exe.sha256)
