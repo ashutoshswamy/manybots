@@ -6,6 +6,6 @@ const needsSignIn = createRouteMatcher(["/dashboard(.*)", "/usage(.*)", "/histor
 
 export default clerkMiddleware(async (auth, req) => {
   if (needsSignIn(req)) await auth.protect();
-});
+}, { frontendApiProxy: { enabled: true } }); // serves clerk-js and the Frontend API under /__clerk
 
-export const config = { matcher: ["/dashboard(.*)", "/usage(.*)", "/history(.*)", "/team(.*)", "/settings(.*)", "/api/account(.*)", "/stats(.*)", "/auth/desktop(.*)", "/sign-in(.*)", "/sign-up(.*)"] };
+export const config = { matcher: ["/__clerk(.*)", "/dashboard(.*)", "/usage(.*)", "/history(.*)", "/team(.*)", "/settings(.*)", "/api/account(.*)", "/stats(.*)", "/auth/desktop(.*)", "/sign-in(.*)", "/sign-up(.*)"] };
