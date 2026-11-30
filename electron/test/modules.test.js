@@ -89,3 +89,15 @@ test("a run's text diffs come from snapshots", () => {
   const t = runner.snapshotText(dir);
   assert.equal(t.get("a.txt"), "x");
 });
+
+test("undo survives a restart", () => {
+  const home = tmp(), dir = tmp();
+  fs.writeFileSync(path.join(dir, "a.txt"), "new");
+  const { execFileSync: run } = require("child_process");
+  const script = (body) => run(process.execPath, ["-e", `const undo=require(${JSON.stringify(path.resolve(__dirname, "../undo.js"))});${body}`], { env: { ...process.env, HOME: home, USERPROFILE: home } }).toString();
+  script(`undo.record("p", ${JSON.stringify(dir)}, [{path:"a.txt",kind:"modified"}], new Map([["a.txt","old"]]))`);
+  assert.equal(script(`process.stdout.write(String(undo.hasLast("p")))`), "true");
+  script(`undo.reject("p","a.txt")`);
+  assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "old");
+  assert.equal(script(`process.stdout.write(String(undo.hasLast("p")))`), "false");
+});

@@ -34,7 +34,7 @@ const S = {
   acct: null, theme: { family: "manybots", mode: "system" }, server: "", history: [], platform: "", version: "",
   agents: {}, welcome: true, homeTab: "start", agent: "claude", mode: "host", folder: null, access: "files",
   link: "", name: "", code: "", hsearch: "", confirmClear: false, err: "", busyAuth: false,
-  sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
+  carry: null, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
 };
 const sess = () => S.sessions.get(S.cur);
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -138,7 +138,9 @@ function startPanel() {
     ${step(1, "Pick an agent", "It runs on the machine of whoever runs the prompt.", `<div class="picks">${picks}</div>`)}
     ${step(2, "Decide who runs it", "You can invite people either way.", `<div class="picks">${modes}</div>`)}
     ${step(3, "Set up the workspace", "Where it works and what it may touch.", workspace)}
-    <div class="summary"><div class="trunc muted grow" style="font-size:13px">${esc(summary)}</div>${btn("primary big", "create", "Create session", { style: "height:40px;padding:0 24px" })}</div></div>`;
+    ${S.carry ? `<div class="summary" style="flex-direction:column;align-items:stretch;border-color:var(--accent)"><b>Carry your teammates over from "${esc(S.carry.title)}"?</b><div class="muted" style="font-size:12px">${esc(S.carry.names.join(", "))} would be added to the new session automatically, with the same roles. They need manybots open on that session to be added.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${btn("primary", "carry-yes", "Yes, add them", { style: "height:36px" })}${btn("quiet", "carry-no", "No, start fresh", { style: "height:36px" })}${btn("ghost", "carry-cancel", "Cancel", { style: "height:36px" })}</div></div>`
+      : `<div class="summary"><div class="trunc muted grow" style="font-size:13px">${esc(summary)}</div>${btn("primary big", "create", "Create session", { style: "height:40px;padding:0 24px" })}</div>`}</div>`;
 }
 function joinPanel() {
   return `<div class="card"><b>Invite</b><div class="col" style="gap:16px"><div class="row" style="gap:12px;flex-wrap:wrap"><div class="grow" style="min-width:220px">${field("Invite link", "link", S.link, "manybots://join/…")}</div><div style="width:180px;flex:none">${field("Your name", "name", S.name || S.acct.name)}</div></div>
@@ -408,6 +410,15 @@ async function sendPrompt() {
 }
 const copy = (t) => navigator.clipboard.writeText(t).catch(() => {});
 
+const carryNames = (s) => s.room.members.filter((m) => m.mid !== s.j.mid && (m.role === "editor" || m.role === "viewer")).map((m) => base(m.name));
+async function createNow(carryFrom) {
+  if (S.agents[S.agent] !== "ready") { S.err = `${S.agent} is ${S.agents[S.agent] || "still being checked"} on this machine; the host runs the agent`; return render(); }
+  try {
+    const j = await mb.create({ agent: S.agent, mode: S.mode, folder: S.folder, access: S.access });
+    if (carryFrom) mb.carry(carryFrom, j.id).catch((e) => { S.err = errMsg(e); render(); });
+    await openJoined(j, { folder: S.folder, access: S.access });
+  } catch (e) { fail(e); }
+}
 const acts = {
   start: () => { S.welcome = false; render(); },
   "clear-err": () => { S.err = ""; render(); },
@@ -437,7 +448,15 @@ const acts = {
     const s = sess();
     try { const f = await mb.pickFolder(s ? s.j.id : null); if (f) { if (s) s.folder = f; else S.folder = f; render(); } } catch (e) { fail(e); }
   },
-  create: async () => { try { await openJoined(await mb.create({ agent: S.agent, mode: S.mode, folder: S.folder, access: S.access }), { folder: S.folder, access: S.access }); } catch (e) { fail(e); } },
+  // Create is two steps when there are teammates in a session you own and have open: first ask, then create.
+  create: () => {
+    const from = [...S.sessions.values()].reverse().find((s) => s.j.role === "owner" && !s.archived && carryNames(s).length);
+    if (from) { S.carry = { sid: from.j.id, title: tabTitle(from.j.id), names: carryNames(from) }; return render(); }
+    return createNow(null);
+  },
+  "carry-yes": () => { const from = S.carry.sid; S.carry = null; return createNow(from); },
+  "carry-no": () => { S.carry = null; return createNow(null); },
+  "carry-cancel": () => { S.carry = null; render(); },
   join: async () => { try { await openJoined(await mb.join(S.link, S.name || S.acct.name)); S.link = ""; } catch (e) { fail(e); } },
   reopen: async (d) => { try { if (S.sessions.has(d.sid)) return acts.switch(d); await openJoined(await mb.reopen(d.sid)); } catch (e) { fail(e); } },
   switch: (d) => { S.cur = d.sid; S.err = ""; S.popup = null; render(); },

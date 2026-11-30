@@ -3,7 +3,20 @@
 const fs = require("fs");
 const path = require("path");
 
+// Persisted to ~/.manybots/undo.json so a restart does not lose the way back. Most recent 30 sessions are kept.
+const os = require("os");
+const file = path.join(os.homedir(), ".manybots", "undo.json");
 const store = new Map(); // sid -> [{ cwd, files: Map(path -> oldText | null) }]  (null = the run created the file)
+try {
+  for (const [sid, runs] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8"))))
+    store.set(sid, runs.map((r) => ({ cwd: r.cwd, files: new Map(Object.entries(r.files)) })));
+} catch {}
+function save() {
+  while (store.size > 30) store.delete(store.keys().next().value);
+  const o = {};
+  for (const [sid, runs] of store) { const rs = runs.filter((r) => r.files.size).map((r) => ({ cwd: r.cwd, files: Object.fromEntries(r.files) })); if (rs.length) o[sid] = rs; }
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(o), { mode: 0o600 }); } catch {}
+}
 
 /** Remember how to undo a finished run. Files whose old text was too big to snapshot cannot be restored and are skipped. */
 function record(sid, cwd, changes, before) {
@@ -16,6 +29,7 @@ function record(sid, cwd, changes, before) {
   const runs = store.get(sid) || []; store.set(sid, runs);
   runs.push({ cwd, files });
   if (runs.length > 10) runs.shift();
+  save();
 }
 
 /** Only plain relative paths: a path from the network must never reach outside the work folder. */
@@ -26,7 +40,7 @@ const find = (sid, p) => [...(store.get(sid) || [])].reverse().find((r) => r.fil
 const paths = (sid) => [...new Set((store.get(sid) || []).flatMap((r) => [...r.files.keys()]))];
 const can = (sid, p) => !!find(sid, p);
 const hasLast = (sid) => { const r = (store.get(sid) || []).at(-1); return !!r && r.files.size > 0; };
-const accept = (sid, p) => { find(sid, p)?.files.delete(p); };
+const accept = (sid, p) => { find(sid, p)?.files.delete(p); save(); };
 
 function reject(sid, p) {
   if (!safe(p)) throw new Error(`refusing path ${p}`);
@@ -36,6 +50,7 @@ function reject(sid, p) {
   if (old === null) fs.rmSync(full, { force: true });
   else { fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, old); }
   run.files.delete(p);
+  save();
 }
 
 /** Undo everything the latest run left unreviewed. Returns the files put back. */

@@ -50,10 +50,7 @@
           "arch": "arm64"
         }
       ],
-      "artifactName": "manybots-macos-${arch}.${ext}",
-      "extendInfo": {
-        "NSMicrophoneUsageDescription": "manybots listens so you can dictate prompts."
-      }
+      "artifactName": "manybots-macos-${arch}.${ext}"
     },
     "dmg": {
       "title": "manybots"

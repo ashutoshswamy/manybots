@@ -113,6 +113,8 @@ handle("reopen", (sid) => {
 handle("close", (sid) => close(sid));
 handle("forget", (sid) => { close(sid); hist = history.remove(hist, sid); });
 
+/** Offer this session's guests a place in the new session `to`. Each guest's app gets a one-person invite. */
+handle("carry", (sid, to) => live(sid).api.post("carry", { to }));
 handle("prompt", (sid, text) => live(sid).api.send(text, false));
 handle("chat", (sid, text) => live(sid).api.send(text, true));
 handle("stop", (sid) => runner.stop(sid));
