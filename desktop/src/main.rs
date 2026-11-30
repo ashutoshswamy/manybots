@@ -2567,11 +2567,16 @@ impl Root {
 
     // ---- links in the chat ----
 
+    #[cfg(target_os = "macos")]
     fn open_browser_at(&mut self, url: &str, cx: &mut Context<Self>) {
         if let Some(h) = self.browser && h.update(cx, |b, w, cx| { b.navigate(url, cx); w.activate_window(); }).is_ok() { return; }
         self.open_browser(cx);
         if let Some(h) = self.browser { let _ = h.update(cx, |b, _, cx| b.navigate(url, cx)); }
     }
+
+    // No in-app browser off macOS: hand the link to the system browser.
+    #[cfg(not(target_os = "macos"))]
+    fn open_browser_at(&mut self, url: &str, cx: &mut Context<Self>) { cx.open_url(url); }
 
     /// Addresses open in the built-in browser. Files open in the terminal: an editor if $EDITOR is set, otherwise a pager.
     fn open_link(&mut self, t: links::Target, window: &mut Window, cx: &mut Context<Self>) {
