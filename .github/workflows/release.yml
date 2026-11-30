@@ -1,0 +1,40 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  MANYBOTS_REPO: ${{ github.repository }}
+  MANYBOTS_SERVER: https://manybots.online
+  # Signs the update manifests the app checks. Add it under Settings > Secrets and variables > Actions.
+  MANYBOTS_SIGNING_KEY: ${{ secrets.MANYBOTS_SIGNING_KEY }}
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+  build:
+    needs: create
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, build: "cd desktop && ./bundle.sh && cd .. && sh scripts/package-mac.sh" }
+          - { os: ubuntu-latest, linux: true, build: "cd desktop && ./bundle-linux.sh && cd .. && sh scripts/package-linux.sh" }
+          - { os: ubuntu-24.04-arm, linux: true, build: "cd desktop && ./bundle-linux.sh && cd .. && sh scripts/package-linux.sh" }
+          - { os: windows-latest, build: "rm -f /usr/bin/link; sh scripts/package-windows.sh" }  # Git Bash's link shadows MSVC's
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: desktop }
+      - if: matrix.linux
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libfontconfig-dev libvulkan-dev libssl-dev
+      - run: ${{ matrix.build }}
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber public/downloads/*
