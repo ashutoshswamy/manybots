@@ -322,8 +322,10 @@ function onOpen(s) {
 // Slash / skill picker and @-people picker.
 function suggestions(s) {
   const t = s.draft, sigil = s.j.agent === "codex" ? "$" : "/";
-  if (t.startsWith(sigil) && !/\s/.test(t)) {
-    const cat = s.localCat || s.catalog, q = t.toLowerCase();
+  // The word being typed: a command when it starts with the sigil, so several can sit in one message.
+  const word = t.match(/(?:^|\s)([^\s]*)$/)[1];
+  if (word.startsWith(sigil) && !word.slice(1).includes(sigil)) {
+    const cat = s.localCat || s.catalog, q = word.toLowerCase();
     return (cat?.commands || []).filter((c) => c.name.toLowerCase().includes(q)).sort((a, b) => (a.name.toLowerCase().startsWith(q) ? 0 : 1) - (b.name.toLowerCase().startsWith(q) ? 0 : 1)).slice(0, 7).map((c) => [c.name, c.desc]);
   }
   const m = t.match(/(?:^|\s)@([A-Za-z0-9_]*)$/); if (!m) return [];
@@ -367,7 +369,7 @@ Object.assign(acts, {
   "cfg-dir-add": async () => { const a = sess().j.agent, f = await mb.pickFolder(null); if (f) setCfg(a, { dirs: [...(S.cfg[a]?.dirs || []), f] }); },
   "cfg-dir-remove": (d) => { const a = sess().j.agent; setCfg(a, { dirs: S.cfg[a].dirs.filter((_, i) => i !== +d.i) }); },
   "set-model": (d) => setCfg(sess().j.agent, { model: d.slug }),
-  "use-command": (d) => { const s = sess(); s.draft = d.name + " "; S.popup = null; render(); document.getElementById("prompt")?.focus(); },
+  "use-command": (d) => { const s = sess(); s.draft = (s.draft && !/\s$/.test(s.draft) ? s.draft + " " : s.draft) + d.name + " "; S.popup = null; render(); document.getElementById("prompt")?.focus(); },
   "use-prompt": async (d) => {
     const s = sess(), p = S.prompts[+d.i]; if (!p) return;
     let clip = ""; try { clip = await navigator.clipboard.readText(); } catch {}

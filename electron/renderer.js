@@ -481,7 +481,7 @@ const acts = {
 };
 function applySugg(i) {
   const s = sess(), list = suggestions(s); if (!list[i]) return;
-  s.draft = list[i][0].startsWith("@") ? s.draft.replace(/@[A-Za-z0-9_]*$/, list[i][0] + " ") : list[i][0] + " "; s.sel = 0; render();
+  s.draft = s.draft.replace(list[i][0].startsWith("@") ? /@[A-Za-z0-9_]*$/ : /[^\s]*$/, list[i][0] + " "); s.sel = 0; render();
   const ta = document.getElementById("prompt"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 
