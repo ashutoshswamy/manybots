@@ -15,7 +15,7 @@
   "build": {
     "appId": "dev.manybots.app",
     "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["*.js", "index.html", "style.css", "!test/**"],
+    "files": ["*.js", "index.html", "style.css", "assets/**", "!test/**"],
     "protocols": [{ "name": "manybots links", "schemes": ["manybots"] }],
     "mac": {
       "category": "public.app-category.developer-tools",

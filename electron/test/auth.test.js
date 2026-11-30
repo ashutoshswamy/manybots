@@ -29,3 +29,14 @@ test("access levels map to agent flags", () => {
   assert.ok(buildArgs("claude", "p", "everything", null).includes("bypassPermissions"));
   assert.ok(buildArgs("codex", "p", "everything", "T1").join(" ").includes("--dangerously-bypass-approvals-and-sandbox resume T1"));
 });
+
+test("codes come from deep links or paste", () => {
+  const { codeOf } = auth;
+  assert.equal(codeOf("manybots://auth?code=AbC_123-x"), "AbC_123-x");
+  assert.equal(codeOf("manybots://auth?state=1&code=AbC"), "AbC");
+  assert.equal(codeOf("  AbC_123-x \n"), "AbC_123-x");
+  assert.equal(codeOf("manybots://auth"), null);
+  assert.equal(codeOf("manybots://join/xyz.abc"), null);
+  assert.equal(codeOf("https://example.com/x"), null);
+  assert.equal(codeOf(""), null);
+});

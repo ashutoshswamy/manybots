@@ -49,4 +49,11 @@ async function exchange(server, code) {
   return { server, token: j.token, name: j.name, email: j.email ?? null, image: j.image ?? null };
 }
 
-module.exports = { listen, exchange };
+/** `manybots://auth?code=XYZ` -> XYZ. Also accepts the bare code. */
+function codeOf(input) {
+  const t = (input || "").trim();
+  if (t.startsWith("manybots://auth")) return new URLSearchParams(t.split("?")[1] || "").get("code") || null;
+  return t && !/[/: ]/.test(t) ? t : null;
+}
+
+module.exports = { listen, exchange, codeOf };
