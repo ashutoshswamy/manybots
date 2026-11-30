@@ -16,7 +16,7 @@ export const faq: [question: string, answer: string, topic: Topic][] = [
   ["Which agents does it work with?", "Claude Code, Codex and Antigravity, as installed on the computer that runs the prompt.", "Running it"],
   ["Does it update itself?", "Yes. The app checks for a newer build in the background, downloads it and shows a Restart to update button. Nothing installs until you press it.", "Running it"],
   ["Is there voice or video?", "No calls. Run one next to it: manybots shares the agent session, not your voices or your screen. On macOS you can dictate a prompt by voice, which stays a text prompt.", "Running it"],
-  ["Is the macOS app notarized?", "Not yet. macOS asks once the first time you open it: right-click the app and choose Open. ", "Running it"],
-  ["Windows and Linux?", "Both are releasing soon. For now manybots runs on macOS.", "Running it"],
+  ["Is the macOS app notarized?", "Not yet. macOS asks once the first time you open it: right-click the app and choose Open. Linux has no such step.", "Running it"],
+  ["Windows and Linux?", "Both, yes. Windows has an x86_64 installer, Linux has x86_64 and ARM builds. The built-in browser and voice input are macOS only for now.", "Running it"],
   ["Is it up right now?", "The status page runs live checks of the services a session depends on.", "Sessions"],
 ];

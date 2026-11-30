@@ -17,14 +17,22 @@ const steps: Record<Os, string[]> = {
     "It is not signed yet, so macOS may call it damaged. Run the command below once in Terminal, then open the app.",
     "Sign in with your browser, then start or join a session.",
   ],
-  Windows: ["Releasing soon."],
-  Linux: ["Releasing soon."],
+  Windows: [
+    "Run the setup .exe.",
+    "It is not signed yet, so SmartScreen warns. Click More info, then Run anyway. If the file is blocked, right-click it, open Properties, tick Unblock and Apply.",
+    "Sign in with your browser, then start or join a session. Updates are manual on Windows for now.",
+  ],
+  Linux: [
+    "Install the .deb with apt, or unpack the .tar.gz and run ./manybots/install.sh to register the manybots:// links.",
+    "With the .tar.gz, make sure ~/.local/bin is on your PATH. It then updates itself.",
+    "Sign in with your browser, then start or join a session. The built-in browser and voice input are macOS only for now.",
+  ],
 };
 
 const cmds: Record<Os, string[][]> = {
   macOS: [["$", "xattr -dr com.apple.quarantine /Applications/manybots.app"]],
-  Windows: [],
-  Linux: [],
+  Windows: [["", "SmartScreen: More info > Run anyway"]],
+  Linux: [["$", "tar xzf manybots-linux-*.tar.gz"], ["$", "./manybots/install.sh"], ["", "installed to ~/.local/bin/manybots"]],
 };
 
 /** The install, drawn as what you do. Pick your system; the guide plays once as it scrolls into view. */
@@ -81,11 +89,11 @@ export default function InstallFlow() {
           </div>
         </div>
       )}
-      {cmds[os].length > 0 && <div className="mt-6 overflow-x-auto rounded-ui border border-line bg-bg p-4 font-mono text-[13px] leading-relaxed" aria-label="Commands">
+      <div className="mt-6 overflow-x-auto rounded-ui border border-line bg-bg p-4 font-mono text-[13px] leading-relaxed" aria-label="Commands">
         {cmds[os].map(([p, c]) => (
           <div key={c} data-cmd className={p ? "" : "text-faint"}>{p && <span className="text-accent">{p} </span>}{c}</div>
         ))}
-      </div>}
+      </div>
 
       <ol className="mt-8 space-y-4">
         {steps[os].map((s, i) => (

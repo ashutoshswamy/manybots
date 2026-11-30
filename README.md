@@ -26,11 +26,7 @@ Get the latest build from the [releases page](https://github.com/ashutoshswamy/m
 2. Open it and drag **manybots** onto **Applications**.
 3. The app isn't notarized yet, so the first time, right-click it in Applications and choose **Open**, then confirm.
 
-### Linux and Windows
-
-Releasing soon.
-
-### Linux build notes (x86_64 and arm64)
+### Linux (x86_64 and arm64)
 
 - **.deb:** download `manybots-linux-<arch>.deb`, then `sudo apt install ./manybots-linux-<arch>.deb`.
 - **.tar.gz (self-updating):** download `manybots-linux-<arch>.tar.gz`, then `tar xzf manybots-linux-<arch>.tar.gz && ./manybots/install.sh`.

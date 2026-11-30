@@ -8,16 +8,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-bg text-fg">
       <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
           <Wordmark />
-          <nav aria-label="Account" className="flex flex-1 gap-1 overflow-x-auto text-sm">
-            {links.map(([href, label]) => <Link key={href} href={href} className="rounded-ui px-3 py-1.5 text-muted transition-colors hover:bg-surface hover:text-fg">{label}</Link>)}
+          <nav aria-label="Account" className="flex min-w-0 flex-1 gap-1 overflow-x-auto text-sm [scrollbar-width:none]">
+            {links.map(([href, label]) => <Link key={href} href={href} className="shrink-0 rounded-ui px-3 py-1.5 text-muted transition-colors hover:bg-surface hover:text-fg">{label}</Link>)}
           </nav>
-          <Link href="/#download" className="hidden text-sm text-muted transition-colors hover:text-fg sm:inline">Download</Link>
+          <Link href="/#download" className="hidden shrink-0 text-sm text-muted transition-colors hover:text-fg md:inline">Download</Link>
           <UserButton />
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6 md:py-16">{children}</main>
+      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-16">{children}</main>
     </div>
   );
 }

@@ -49,7 +49,6 @@ export default function Page() {
           "You need to talk and see faces: use a call. manybots has no voice or video, and works well beside one.",
           "Two people need to type into the same file at once: use a pair tool.",
           "You are showing something that is not an agent session, such as a design, a dashboard or a demo: share the screen.",
-          "You are on Windows: manybots runs on macOS for now, with Windows and Linux releasing soon.",
         ]} />
         <p>See how teams use it for <Link href="/use-cases/teaching">teaching</Link>, <Link href="/use-cases/pair-programming">pair programming</Link> and <Link href="/use-cases/incident-response">incident response</Link>, or read exactly <Link href="/security#leaves">what leaves your computer</Link>.</p>
       </Section>

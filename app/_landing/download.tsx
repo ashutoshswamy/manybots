@@ -4,8 +4,8 @@ import { ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 const repo = process.env.GITHUB_REPO ?? "ashutoshswamy/manybots";
 const builds = [
   { name: "macOS", kind: "Apple silicon", note: "Open the disk image and drag manybots onto Applications.", files: [["Download .dmg", "manybots-macos-arm64.dmg"]] },
-  { name: "Windows", kind: "x86_64", note: "Releasing soon.", files: [["Releasing soon", ""]] },
-  { name: "Linux", kind: "x86_64 / arm64", note: "Releasing soon.", files: [["Releasing soon", ""]] },
+  { name: "Windows", kind: "x86_64", note: "Run the setup. No auto-update yet.", files: [["Download .exe", "manybots-windows-x86_64-setup.exe"]] },
+  { name: "Linux", kind: "x86_64 / arm64", note: "The .deb installs with apt. The .tar.gz keeps itself updated: unpack it, run ./manybots/install.sh.", files: [["x86_64 .deb", "manybots-linux-x86_64.deb"], ["arm64 .deb", "manybots-linux-aarch64.deb"], ["x86_64 .tar.gz", "manybots-linux-x86_64.tar.gz"], ["arm64 .tar.gz", "manybots-linux-aarch64.tar.gz"]] },
 ] as { name: string; kind: string; note: string; files: readonly (readonly [string, string])[] }[];
 
 const primary = "inline-flex h-10 items-center rounded-ui bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity hover:opacity-90 active:translate-y-px";
@@ -26,11 +26,11 @@ export function DownloadCard() {
             </div>
             <p className="mt-1 text-sm text-muted">{repo ? b.note : "Not published yet."}</p>
             <div className="mt-4 flex flex-wrap gap-2">
-              {b.files.map(([label, file], n) => repo && file ? (
+              {b.files.map(([label, file], n) => repo ? (
                 <a key={file} href={url(file)} className={n === 0 ? primary : quiet}>
                   {n === 0 && <ArrowDownTrayIcon className="mr-2 size-4" aria-hidden />}{label}
                 </a>
-              ) : <span key={label} className={off} aria-disabled>{label}</span>)}
+              ) : <span key={file} className={off} aria-disabled>{label}</span>)}
             </div>
           </li>
         ))}
