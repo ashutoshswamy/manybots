@@ -120,7 +120,7 @@ mod tests {
         use super::signed;
         let key = super::RELEASE_KEY;
         // produced by scripts/sign-release.mjs with the real release key
-        let sig = "507e050ee56a880d3a7c433dd81cc3fca53b46a922a8078287ced5c5c8f0815c1929dcf835216af6525c36c029483421f213c1d9ef239b39f67ba9b3371d7209";
+        let sig = "50fb9cfef350df128ac0078389d5f2d29d550bd58659649662d506c3b772b48b726935fb90d56d46e56488cfa9cec6674d8075945d6f1aa58e9766c8718d2f0e";
         assert!(signed(key, "0.2.0", "abc", Some(sig)));
         assert!(!signed(key, "0.2.1", "abc", Some(sig)) && !signed(key, "0.2.0", "abd", Some(sig)));
         assert!(!signed(key, "0.2.0", "abc", None) && !signed(key, "0.2.0", "abc", Some("zz")));

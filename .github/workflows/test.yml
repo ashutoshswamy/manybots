@@ -15,6 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }  # the tests run .ts files directly, which needs a recent Node
       - run: npm ci
+      - run: npx next typegen  # generates the RouteContext and LayoutProps types
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npm test  # in-memory Postgres, no secrets needed
