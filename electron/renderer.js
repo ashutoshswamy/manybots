@@ -469,7 +469,7 @@ const acts = {
     S.busyAuth = false; S.signinUrl = ""; render();
   },
   redeem: async () => { try { S.acct = await mb.redeem(S.server, S.code); S.code = ""; S.err = ""; await refreshHistory(); } catch (e) { S.err = errMsg(e); } render(); },
-  signout: async () => { await mb.signout(); S.acct = null; S.sessions.clear(); S.tabs = []; S.cur = null; S.history = []; S.welcome = false; render(); },
+  signout: async () => { await mb.signout(); S.server = (await mb.boot()).server; S.acct = null; S.sessions.clear(); S.tabs = []; S.cur = null; S.history = []; S.welcome = false; render(); },
   dashboard: () => mb.openAccount(),
   clear: () => { S.confirmClear = true; render(); },
   "clear-no": () => { S.confirmClear = false; render(); },

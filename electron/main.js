@@ -109,8 +109,11 @@ handle("set-theme", (t) => history.saveTheme(t));
 
 let signinUrl = null;
 handle("signin-open", () => { if (signinUrl) shell.openExternal(signinUrl); });
+// An installed app signs in on the real site. A leftover localhost address (from a dev account) is not honoured there.
+const isLocal = (u) => { try { return /^(localhost|127\.0\.0\.1)$/.test(new URL(u).hostname); } catch { return false; } };
+const pickServer = (s) => { s = (s || DEFAULT_SERVER).trim().replace(/\/+$/, ""); return app.isPackaged && isLocal(s) && !isLocal(DEFAULT_SERVER) ? DEFAULT_SERVER : s; };
 handle("signin", async (server) => {
-  server = (server || DEFAULT_SERVER).trim().replace(/\/+$/, "");
+  server = pickServer(server);
   const h = await auth.listen();
   signinUrl = `${server}/auth/desktop?port=${h.port}&state=${h.state}`;
   send("signin-url", signinUrl); // shown in the window so it can be copied if the browser does not open

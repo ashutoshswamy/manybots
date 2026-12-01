@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 use theme::*;
 
-const BUILT_IN_SERVER: &str = match option_env!("MANYBOTS_SERVER") { Some(s) => s, None => "http://localhost:3000" };
+const BUILT_IN_SERVER: &str = match option_env!("MANYBOTS_SERVER") { Some(s) => s, None => "https://manybots.online" };
 
 /// The relay to suggest: set at launch with MANYBOTS_SERVER, else the one baked in at build time.
 fn default_server() -> String { std::env::var("MANYBOTS_SERVER").unwrap_or_else(|_| BUILT_IN_SERVER.to_string()) }
