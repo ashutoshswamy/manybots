@@ -34,6 +34,8 @@ function preview(w, html, report) {
   const f = path.join(dir, `${Date.now()}.html`); fs.writeFileSync(f, String(html).slice(0, 2e6));
   const v = ensure(w, report); v.webContents.loadFile(f); v.setVisible(true);
 }
+/** A page from the working folder (index.html), loaded as a file so its own scripts and styles resolve. */
+function previewFile(w, full, report) { const v = ensure(w, report); v.webContents.loadFile(full); v.setVisible(true); }
 const setBounds = (r) => { if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); };
 const visible = (on) => view?.setVisible(!!on);
 function nav(action, url) {
@@ -60,4 +62,4 @@ async function snapshot() {
   } catch { return { url: wc.getURL(), title: wc.getTitle(), shot: "" }; }
 }
 
-module.exports = { preview, open, setBounds, visible, nav, close, clean, snapshot };
+module.exports = { previewFile, preview, open, setBounds, visible, nav, close, clean, snapshot };

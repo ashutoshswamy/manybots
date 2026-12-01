@@ -3,6 +3,8 @@
 ## 0.1.1 - 2026-12-01
 
 ### Added
+- Automatic updates. Every release file is signed in CI with the release key (free, no Apple or Microsoft certificate). The app downloads the update, checks its sha256 and signature, installs it and restarts; if it cannot, it opens the download page.
+- Run button: starts the project in the working folder (npm script, Python entry file, cargo, go) in the built-in terminal, or previews an index.html in the built-in browser.
 - Modes for every agent (Manual, Edit automatically, Plan, Auto), picked from the composer or with Shift+Tab.
 - Share terminal & browser: the host can show teammates a read-only view of their terminal and browser.
 - Revoke all links from the share popup, not only the read-only page.

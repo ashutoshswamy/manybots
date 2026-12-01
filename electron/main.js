@@ -6,6 +6,7 @@ const relay = require("./relay");
 const agent = require("./agent");
 const runner = require("./runner");
 const update = require("./update");
+const updater = require("./updater");
 const history = require("./history");
 const models = require("./models");
 const commands = require("./commands");
@@ -17,6 +18,7 @@ const undo = require("./undo");
 const term = require("./term");
 const browser = require("./browser");
 const highlighter = require("./highlight");
+const runcmd = require("./runcmd");
 
 const DEFAULT_SERVER = process.env.MANYBOTS_SERVER || "https://manybots.online";
 const AGENTS = ["claude", "codex", "antigravity"];
@@ -238,6 +240,8 @@ handle("term-close", (id) => term.close(id));
 
 // ---- built-in browser ----
 handle("browser-open", (url) => browser.open(win, url, (st) => send("browser-state", st)));
+handle("run-detect", (sid) => runcmd.detect(root(live(sid))));
+handle("browser-preview-file", (sid, rel) => browser.previewFile(win, files.inside(root(live(sid)), rel), (st) => send("browser-state", st)));
 handle("browser-preview", (html) => browser.preview(win, html, (st) => send("browser-state", st)));
 handle("browser-bounds", (r) => browser.setBounds(r));
 handle("browser-visible", (on) => browser.visible(on));
@@ -256,6 +260,12 @@ app.on("open-url", (e, url) => { e.preventDefault(); deliver(url); });
 let available = null;
 const recheck = async () => { available = (await update.check(app.getVersion())) || available; if (available) send("update", { version: available.version }); };
 handle("update", () => available && { version: available.version });
+// Download, verify and install: only a file signed with the release key is installed. Anything that fails falls back to the release page.
+handle("update-install", async () => {
+  if (!available) return;
+  try { await updater.apply(await updater.stage(available, (p) => send("update-progress", p))); }
+  catch (e) { shell.openExternal(available.url); throw new Error(`Could not update automatically (${e.message}). The download page is open instead.`); }
+});
 handle("open-release", () => available && shell.openExternal(available.url));
 
 app.whenReady().then(() => {

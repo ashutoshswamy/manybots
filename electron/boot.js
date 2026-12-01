@@ -15,5 +15,6 @@ md.onhl = () => schedule();
   mb.budgetGet().then((x) => (S.budget = x)); mb.promptsGet().then((x) => (S.prompts = x)); mb.indexGet().then((x) => (S.index = x));
   AGENTS.forEach(loadCfg);
   mb.onSigninUrl((u) => { S.signinUrl = u; schedule(); });
+  mb.onUpdateProgress?.((p) => { S.updating = `${p}%`; schedule(); });
   mb.update().then((u) => { if (u) { S.update = u.version; render(); } });
 })();

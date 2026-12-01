@@ -39,5 +39,8 @@ jobs:
           npm test
           npm run dist -- ${{ matrix.args }}
       - run: sh scripts/package-electron.sh
+      # Every file is signed with the release key (free; no Apple or Microsoft certificate). The apps verify it before installing an update.
+      - env: { MANYBOTS_SIGNING_KEY: "${{ secrets.MANYBOTS_SIGNING_KEY }}" }
+        run: node scripts/sign-assets.mjs "${GITHUB_REF_NAME#v}" public/downloads
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber public/downloads/*

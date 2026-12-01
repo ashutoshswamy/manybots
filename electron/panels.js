@@ -464,6 +464,17 @@ Object.assign(acts, {
   "br-back": () => mb.browserNav("back"), "br-forward": () => mb.browserNav("forward"), "br-reload": () => mb.browserNav("reload"), "br-external": () => mb.browserNav("external"),
   "find-next": () => stepHit(1), "find-prev": () => stepHit(-1), "find-close": () => { S.ui.find = false; render(); },
   "copy-code": (d) => copy(d.code),
+  // Run the project in this folder: a start command goes to the built-in terminal (its address then opens in the built-in browser), a plain page opens directly.
+  "run-project": async () => {
+    const s = sess(); if (!s || !runsHere(s)) return;
+    try {
+      const r = await mb.runDetect(s.j.id);
+      if (!r) { S.err = "Nothing to run here yet: no package.json script, Python entry file or index.html in the working folder."; return render(); }
+      S.err = "";
+      if (r.preview) { S.ui.browser = true; S.browser.input = ""; render(); await mb.browserPreviewFile(s.j.id, r.preview); }
+      else runInTerminal(r.cmd);
+    } catch (e) { fail(e); }
+  },
   "preview-code": (d) => { const s = sess(); if (s && runsHere(s)) { S.ui.browser = true; S.browser.input = ""; render(); mb.browserPreview(d.code).catch(fail); } else { S.err = "Only the machine running the agent has a browser here."; render(); } },
   "toggle-live": () => { S.ui.live = !S.ui.live; if (S.ui.live) fetchLive(sess()); render(); },
   "live-tab": (d) => { S.liveTab = d.tab; render(); },

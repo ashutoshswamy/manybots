@@ -101,3 +101,15 @@ test("undo survives a restart", () => {
   assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "old");
   assert.equal(script(`process.stdout.write(String(undo.hasLast("p")))`), "false");
 });
+
+test("run finds the command that starts a project, or a page to preview", () => {
+  const runcmd = require("../runcmd");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "mb-run-"));
+  assert.equal(runcmd.detect(d), null);
+  fs.writeFileSync(path.join(d, "index.html"), "<h1>hi</h1>");
+  assert.deepEqual(runcmd.detect(d), { preview: "index.html", label: "index.html" });
+  fs.writeFileSync(path.join(d, "package.json"), JSON.stringify({ scripts: { start: "node a.js", dev: "vite" } }));
+  assert.equal(runcmd.detect(d).cmd, "npm install && npm run dev");
+  fs.mkdirSync(path.join(d, "node_modules"));
+  assert.equal(runcmd.detect(d).cmd, "npm run dev");
+});

@@ -6,7 +6,7 @@ const names = ["boot", "agents", "agent-login", "set-theme", "signin", "signin-o
   "models-options", "models-settings", "models-update", "catalog", "commands-scan", "files-root", "files-list", "files-read", "files-write",
   "git-status", "git-commit", "git-push", "undo-paths", "undo-keep", "undo-reject", "undo-last", "undo-has",
   "usage-scan", "prefs-get", "prefs-set", "budget-get", "budget-set", "prompts-get", "prompts-set", "index-get", "index-set", "attach",
-  "term-open", "term-write", "term-resize", "term-close", "browser-open", "browser-preview", "browser-bounds", "browser-visible", "browser-nav", "browser-close"];
+  "term-open", "term-write", "term-resize", "term-close", "browser-open", "browser-preview", "browser-preview-file", "run-detect", "browser-bounds", "browser-visible", "browser-nav", "browser-close"];
 
 contextBridge.exposeInMainWorld("mb", {
   ...Object.fromEntries(names.map((n) => [n.replace(/-(\w)/g, (_, c) => c.toUpperCase()), call(n)])),

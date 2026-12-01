@@ -1,4 +1,4 @@
-// Notify-only: asks GitHub for the latest release and says whether it is newer. Nothing is downloaded or installed.
+// Asks GitHub for the latest release and says whether it is newer. updater.js downloads and installs it.
 const REPO = process.env.MANYBOTS_REPO || "ashutoshswamy/manybots";
 
 const parts = (v) => v.replace(/^v/, "").split(".").map((p) => parseInt(p, 10) || 0);
@@ -20,7 +20,7 @@ async function check(current) {
     });
     if (!r.ok) return null;
     const j = await r.json();
-    return newer(j.tag_name || "", current) ? { version: j.tag_name.replace(/^v/, ""), url: `https://github.com/${REPO}/releases/latest` } : null;
+    return newer(j.tag_name || "", current) ? { version: j.tag_name.replace(/^v/, ""), url: `https://github.com/${REPO}/releases/latest`, assets: (j.assets || []).map((a) => ({ name: a.name, url: a.browser_download_url })) } : null;
   } catch { return null; }
 }
 

@@ -293,7 +293,7 @@ function barHtml(s, narrow) {
     ${here ? `<span class="rule"></span>${btn("ghost", "pick-folder", folderLabel(s.folder), { style: "max-width:150px", icon: "folder-open" })}
       ${narrow ? "" : btn("ghost", "popup", modelLabel(a), { data: ' data-name="model"', style: "max-width:140px" })}
       ${btn("ghost icon", "popup", "", { data: ' data-name="controls"', icon: "adjustments-horizontal", title: "Controls" })}
-      <span class="rule"></span>${tb("toggle-files", "Files", S.ui.files, "folder-open")}${tb("toggle-term", "Terminal", S.ui.term, "command-line")}${tb("toggle-browser", "Browser", S.ui.browser, "globe-alt")}${tb("popup-git", "Git", false, "code-bracket-square")}
+      <span class="rule"></span>${tb("toggle-files", "Files", S.ui.files, "folder-open")}${tb("toggle-term", "Terminal", S.ui.term, "command-line")}${btn("ghost", "run-project", "Run", { icon: "play", title: "Run this project in the built-in terminal and browser" })}${tb("toggle-browser", "Browser", S.ui.browser, "globe-alt")}${tb("popup-git", "Git", false, "code-bracket-square")}
       ${s.undoable ? btn("ghost", "undo-last", "Undo last run", { icon: "arrow-path" }) : ""}` : ""}
     <span class="grow"></span>${narrow ? "" : `<div class="row muted" style="gap:8px;padding:0 8px;font-size:12px;flex:none">${dot("#3fb950")}${s.room.members.length} online</div>`}
     ${btn("ghost", "popup", usageLabel(s.stats), { data: ' data-name="usage"' })}
@@ -390,7 +390,7 @@ function render() {
   const app = document.getElementById("app");
   const log = document.getElementById("log"), stick = S.stick || (log && S.prefs.autoScroll && log.scrollHeight - log.scrollTop - log.clientHeight < SCROLL_NEAR);
   const had = new Set(app.querySelectorAll("[data-scroll]")), at = `${S.acct ? 1 : 0}|${S.cur}`;
-  morph(app, view() + popup() + (S.update ? `<div id="update"><div><span>manybots ${esc(S.update)} is available</span>${btn("primary", "get-update", "Get it", { style: "height:28px" })}${btn("ghost", "dismiss-update", "Later")}</div></div>` : ""));
+  morph(app, view() + popup() + (S.update ? `<div id="update"><div><span>manybots ${esc(S.update)} is available</span>${btn("primary", "get-update", S.updating ? `Updating ${S.updating}` : mb.updateInstall ? "Update and restart" : "Get it", { style: "height:28px", dis: !!S.updating })}${btn("ghost", "dismiss-update", "Later")}</div></div>` : ""));
   // Scroll offsets live on the elements and survive the patch. Only a freshly drawn scroller, or another tab's transcript, is placed.
   app.querySelectorAll("[data-scroll]").forEach((el) => {
     const isLog = el.dataset.scroll === "log";
@@ -529,7 +529,13 @@ const acts = {
   "revoke-all": async () => { const s = sess(); try { await mb.revokeLinks(s.j.id); s.links = {}; saveLinks(s); s.shared = false; s.copied = false; S.err = ""; } catch (e) { S.err = errMsg(e); } render(); },
   unqueue: (d) => { sess().queue.splice(+d.i, 1); render(); },
   sugg: (d) => applySugg(+d.i),
-  "get-update": () => mb.openRelease(),
+  // Apps that predate in-app updating only know how to open the release page.
+  "get-update": async () => {
+    if (!mb.updateInstall) return mb.openRelease();
+    S.updating = "0%"; render();
+    try { await mb.updateInstall(); } catch (e) { S.err = errMsg(e); }
+    S.updating = ""; render();
+  },
   "dismiss-update": () => { S.update = null; render(); },
 };
 function applySugg(i) {
