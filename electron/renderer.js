@@ -538,7 +538,9 @@ document.addEventListener("keydown", (ev) => {
 // ---- wiring ---------------------------------------------------------------------------------------------------------------------------
 mb.onEvent((sid, ev) => { onEvent(sid, ev); schedule(); });
 mb.onRoom((sid, room) => { const s = S.sessions.get(sid); if (s) { s.room = room; if (room.busy === false && s.busy && !s.archived && s.j.role !== "viewer" && false) s.busy = false; schedule(); } });
-mb.onFocus((f) => (S.focused = f));
+const refreshAgents = () => mb.agents().then((a) => { S.agents = a; render(); });
+mb.onLoginDone((a) => { S.loggingIn[a] = false; refreshAgents(); });
+mb.onFocus((f) => { S.focused = f; if (f) refreshAgents(); }); // ponytail: also re-check after a terminal sign-in
 mb.onUpdate((u) => { S.update = u.version; schedule(); });
 mb.onLink(async (url) => {
   if (!url.startsWith("manybots://join/") || !S.acct) return;
