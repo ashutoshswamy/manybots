@@ -12,9 +12,13 @@
 ### Changed
 - Chat feels instant: your message and the working state appear immediately, and buttons show a loading state so actions can't be fired twice.
 - The window patches only what changed instead of rebuilding everything; typing and presence updates no longer trigger full redraws.
+- The desktop interface is now served by the website at `/ui/` and loaded by the app, so a deploy reaches every install within minutes. The copy bundled in the app is the offline fallback.
+- The app checks for a newer interface every 3 minutes and on focus: it reloads on its own from the home screen, and asks first when tabs are open. Open sessions are restored after a reload.
 - "Agent actions" and "Plan only" settings are replaced by the modes picker.
 
 ### Fixed
+- Desktop app suggested `http://localhost:3000` as the relay server when built without `MANYBOTS_SERVER`; it now defaults to https://manybots.online.
+- Signing in from an installed app ignores a leftover localhost server, and sign-out resets the server field.
 - Scrollbars jumping back to the top on updates.
 - Tab and Enter not completing @mentions, commands and tools.
 
