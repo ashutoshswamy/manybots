@@ -76,8 +76,7 @@
       "target": [
         "deb"
       ],
-      "artifactName": "manybots-linux-${arch}.${ext}",
-      "deb": null
+      "artifactName": "manybots-linux-${arch}.${ext}"
     },
     "deb": {
       "afterRemove": "build/after-remove.sh"
