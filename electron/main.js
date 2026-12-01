@@ -16,6 +16,7 @@ const git = require("./git");
 const undo = require("./undo");
 const term = require("./term");
 const browser = require("./browser");
+const highlighter = require("./highlight");
 
 const DEFAULT_SERVER = process.env.MANYBOTS_SERVER || "https://manybots.online";
 const AGENTS = ["claude", "codex", "antigravity"];
@@ -33,8 +34,8 @@ function open(joined, server, name, opts = {}) {
   if (sessions.has(joined.id)) return joined.id;
   if (sessions.size >= MAX_TABS) throw new Error("Eight sessions are open. Close a tab first.");
   const api = new relay.Api(server, joined);
-  const ctx = { folder: () => s.folder, access: () => s.access, willing: () => s.willing, manual: () => s.manual, allow: () => s.allow, onDenials: (d) => send("approval", joined.id, d) };
-  const s = { api, joined, ctx, folder: opts.folder || null, access: opts.access || "files", willing: false, typed: 0, manual: false, allow: [] };
+  const ctx = { folder: () => s.folder, access: () => s.access, willing: () => s.willing, perm: () => s.perm, allow: () => s.allow, onDenials: (d) => send("approval", joined.id, d) };
+  const s = { api, joined, ctx, folder: opts.folder || null, access: opts.access || "files", willing: false, typed: 0, perm: opts.perm || "edit", share: false, allow: [] };
   s.stop = runner.sessionLoop(api, joined, ctx, (ev) => {
     if (ev.type === "user" && ev.text) hist = history.setTitle(hist, joined.id, ev.text);
     if (ev.type === "gone") { hist = history.remove(hist, joined.id); }
@@ -62,9 +63,27 @@ const info = (id) => { const { joined } = sessions.get(id); return { ...joined, 
 
 function close(sid) {
   const s = sessions.get(sid); if (!s) return;
-  s.stop?.(); clearInterval(s.poll); runner.stop(sid); sessions.delete(sid);
+  s.stop?.(); clearInterval(s.poll); setShare(s, false); runner.stop(sid); sessions.delete(sid);
 }
 
+/** The owner's terminal tail and browser snapshot, pushed to the room while sharing is on (about every 1.5 s, only what changed). */
+function setShare(s, on) {
+  on = !!on && s.joined.role !== "viewer";
+  if (on === s.share) return;
+  s.share = on; clearInterval(s.liveTimer);
+  if (!on) { s.api.post("live", { on: false }).catch(() => {}); return; }
+  let lastTerm = null, lastShot = 0, lastPost = 0, busy = false;
+  s.liveTimer = setInterval(async () => {
+    if (busy) return; busy = true;
+    try {
+      const body = {}, t = term.tail();
+      if (t !== lastTerm) { body.term = lastTerm = t; }
+      if (Date.now() - lastShot > 3000) { const b = await browser.snapshot(); lastShot = Date.now(); if (b) Object.assign(body, b); }
+      // Nothing new still posts every 8 s: the relay forgets a view that goes quiet for 20 s.
+      if (Object.keys(body).length || Date.now() - lastPost > 8000) { lastPost = Date.now(); await s.api.post("live", body); }
+    } catch {} finally { busy = false; }
+  }, 1500);
+}
 const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...a) => fn(...a));
 
 handle("boot", () => ({
@@ -110,10 +129,10 @@ handle("redeem", async (server, input) => {
 handle("signout", () => { [...sessions.keys()].forEach(close); account = null; store.clear(); });
 handle("clear-local", () => { history.wipe(); models.reset(); hist = []; });
 
-handle("create", async ({ agent: a, mode, folder, access }) => {
+handle("create", async ({ agent: a, mode, folder, access, perm }) => {
   const acc = need();
   const j = await relay.create(acc.server, acc.token, a, mode);
-  open(j, acc.server, acc.name, { folder, access });
+  open(j, acc.server, acc.name, { folder, access, perm });
   return info(j.id);
 });
 handle("join", async (link, name) => {
@@ -140,14 +159,23 @@ handle("typing", (sid) => { const s = sessions.get(sid); if (s) s.typed = Date.n
 handle("willing", (sid, on) => { live(sid).willing = !!on; });
 handle("invite", (sid, role, minutes) => live(sid).api.invite(role, minutes));
 handle("share", async (sid, minutes) => { const a = live(sid).api; return `${a.base}/watch/${(await a.post("share", { minutes })).token}`; });
-handle("revoke-share", async (sid) => {
-  const a = live(sid).api;
-  const r = await fetch(`${a.base}/api/sessions/${a.sid}/share`, { method: "DELETE", headers: { authorization: `Bearer ${a.j.token}` } });
+const revoke = async (a, what) => {
+  const r = await fetch(`${a.base}/api/sessions/${a.sid}/${what}`, { method: "DELETE", headers: { authorization: `Bearer ${a.j.token}` }, signal: AbortSignal.timeout(12000) });
   if (!r.ok) throw new Error(await r.text());
-});
+};
+handle("revoke-share", (sid) => revoke(live(sid).api, "share"));
+// Every link at once: invite links and the read-only page. The read-only page may simply not exist, which is fine.
+handle("revoke-links", async (sid) => { const a = live(sid).api; await revoke(a, "invites"); await revoke(a, "share").catch(() => {}); });
 handle("control", (sid, action, mid, id) => live(sid).api.post("control", { action, mid, id }));
 // Manual approval of agent actions (Claude): what the owner allowed so far is kept for the session.
-handle("set-manual", (sid, on) => { const s = live(sid); s.manual = !!on; if (!on) s.allow = []; });
+handle("set-perm", (sid, p) => { const s = live(sid); if (["manual", "edit", "plan", "auto"].includes(p)) { s.perm = p; if (p !== "manual") s.allow = []; } });
+handle("set-share", (sid, on) => setShare(live(sid), on));
+handle("live-get", async (sid) => {
+  const a = live(sid).api, r = await fetch(`${a.base}/api/sessions/${a.sid}/live`, { headers: { authorization: `Bearer ${a.j.token}` }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+});
+handle("highlight", (code, lang) => highlighter.highlight(code, lang).catch(() => null));
 handle("allow-tools", (sid, entries) => { const s = live(sid); s.allow = [...new Set([...s.allow, ...entries.filter((e) => typeof e === "string" && e.length < 500)])]; });
 handle("set-access", (sid, a) => { if (["files", "web", "everything"].includes(a)) { live(sid).access = a; republish(sid); } });
 handle("pick-folder", async (sid) => {
@@ -207,6 +235,7 @@ handle("term-close", (id) => term.close(id));
 
 // ---- built-in browser ----
 handle("browser-open", (url) => browser.open(win, url, (st) => send("browser-state", st)));
+handle("browser-preview", (html) => browser.preview(win, html, (st) => send("browser-state", st)));
 handle("browser-bounds", (r) => browser.setBounds(r));
 handle("browser-visible", (on) => browser.visible(on));
 handle("browser-nav", (a, url) => browser.nav(a, url));

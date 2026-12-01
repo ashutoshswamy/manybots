@@ -1,6 +1,7 @@
 // The built-in browser: a web view docked inside the window, positioned over a placeholder the window draws.
 // The Rust app had this on macOS only (wry); here it works everywhere. Only http(s) pages load, with no access to the app.
 const { WebContentsView, shell } = require("electron");
+const fs = require("fs"), os = require("os"), path = require("path");
 
 let view = null, win = null, onState = () => {};
 
@@ -27,6 +28,12 @@ function open(w, url, report) {
   if (c) v.webContents.loadURL(c);
   v.setVisible(true);
 }
+/** A chat code block (html/svg) shown as a page. Written to a temp file; the page gets no access to the app. */
+function preview(w, html, report) {
+  const dir = path.join(os.tmpdir(), "manybots-preview"); fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, `${Date.now()}.html`); fs.writeFileSync(f, String(html).slice(0, 2e6));
+  const v = ensure(w, report); v.webContents.loadFile(f); v.setVisible(true);
+}
 const setBounds = (r) => { if (view) view.setBounds({ x: Math.round(r.x), y: Math.round(r.y), width: Math.max(0, Math.round(r.width)), height: Math.max(0, Math.round(r.height)) }); };
 const visible = (on) => view?.setVisible(!!on);
 function nav(action, url) {
@@ -42,4 +49,15 @@ function close() {
   view = null;
 }
 
-module.exports = { open, setBounds, visible, nav, close, clean };
+/** What a teammate may see of the page: address, title and a small JPEG of it. Null when no page is open. */
+async function snapshot() {
+  if (!view) return null;
+  const wc = view.webContents;
+  try {
+    const img = await wc.capturePage();
+    const small = img.getSize().width > 900 ? img.resize({ width: 900 }) : img;
+    return { url: wc.getURL(), title: wc.getTitle(), shot: `data:image/jpeg;base64,${small.toJPEG(55).toString("base64")}` };
+  } catch { return { url: wc.getURL(), title: wc.getTitle(), shot: "" }; }
+}
+
+module.exports = { preview, open, setBounds, visible, nav, close, clean, snapshot };

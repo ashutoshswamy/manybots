@@ -238,3 +238,31 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chart { display: flex; align-items: flex-end; gap: 6px; height: 110px; padding-top: 6px; }
 .cb { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; min-width: 0; } .cb i { display: block; width: 100%; background: var(--accent); opacity: .55; border-radius: 3px 3px 0 0; } .cb.today i { opacity: 1; } .cb span { font-size: 10px; color: var(--faint); } .cb:hover i { opacity: 1; }
 @media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, 1fr); } .prow { grid-template-columns: 90px 1fr 90px; } } .prow > span:last-child { text-align: right; }
+
+/* ---- code highlighting: Shiki's css-variables theme, coloured from the window palette ---- */
+:root { --shiki-foreground: var(--fg); --shiki-background: transparent; --shiki-token-comment: var(--faint); --shiki-token-keyword: var(--accent);
+  --shiki-token-string: var(--ok); --shiki-token-string-expression: var(--ok); --shiki-token-constant: var(--warn); --shiki-token-parameter: var(--fg);
+  --shiki-token-function: color-mix(in srgb, var(--accent) 45%, var(--fg)); --shiki-token-punctuation: var(--muted); --shiki-token-link: var(--accent); }
+code.hl .line { display: inline; }
+
+/* ---- loading and pending ---- */
+.btn.loading, [data-act].loading { pointer-events: none; opacity: .7; }
+.btn.loading::after { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.msg.pending { opacity: .6; }
+
+/* ---- modes picker ---- */
+.composer { position: relative; }
+.mode-btn { gap: 6px; } .mode-btn .ic { width: 15px; height: 15px; }
+.modemenu { position: absolute; right: 20px; bottom: calc(100% - 4px); width: 380px; max-width: calc(100% - 40px); padding: 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 12px 40px #0006; z-index: 20; font-family: var(--ui); }
+.modemenu .mh { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; color: var(--muted); font-size: 13px; }
+.modemenu kbd { font: 11px var(--ui); padding: 1px 6px; border-radius: 4px; background: var(--raised); border: 1px solid var(--border); color: var(--muted); }
+.modemenu .mi { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 8px; cursor: pointer; }
+.modemenu .mi:hover, .modemenu .mi.on { background: var(--raised); }
+.modemenu .mi .ic { width: 20px; height: 20px; color: var(--muted); flex: none; } .modemenu .mi .ic.accent { color: var(--accent); }
+.modemenu .mi b { font-weight: 500; font-size: 14px; } .modemenu .mi span { font-size: 12px; color: var(--muted); }
+
+/* ---- shared view ---- */
+.livepanel { display: flex; flex-direction: column; height: 240px; flex: none; border-top: 1px solid var(--border); }
+.liveterm { flex: 1; min-height: 0; padding: 4px 0 0 8px; } .liveshot { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+.liveshot img { width: 100%; border: 1px solid var(--border); border-radius: var(--r); display: block; } .liveurl { font-size: 12px; padding-bottom: 6px; }

@@ -1,3 +1,5 @@
+md.request = (lang, code) => mb.highlight(code, lang);
+md.onhl = () => schedule();
 (async () => {
   const b = await mb.boot();
   Object.assign(S, { acct: b.account, theme: b.theme, history: b.history, server: b.server, platform: b.platform, version: b.version });

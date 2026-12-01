@@ -14,8 +14,8 @@
 
   /** Web addresses and file paths in plain (already escaped) text become clickable. */
   function linkify(t) {
-    return t.replace(/https?:\/\/[^\s<>"')]+|(?<![\w/.:-])(?:\.{0,2}\/)?(?:[\w.-]+\/)+[\w.-]+\.\w+(?::\d+){0,2}(?![\w/])/g,
-      (m) => (m.startsWith("http") ? `<a href="${m}" data-link="${m}">${m}</a>` : `<a href="#" data-path="${m}">${m}</a>`));
+    return t.replace(/https?:\/\/[^\s<>"')]+|(?<![\w/.:-])(?:localhost|127\.0\.0\.1):\d+[^\s<>"')]*|(?<![\w/.:-])(?:\.{0,2}\/)?(?:[\w.-]+\/)+[\w.-]+\.\w+(?::\d+){0,2}(?![\w/])/g,
+      (m) => (m.startsWith("http") ? `<a href="${m}" data-link="${m}">${m}</a>` : /^(localhost|127\.0\.0\.1):/.test(m) ? `<a href="http://${m}" data-link="http://${m}">${m}</a>` : `<a href="#" data-path="${m}">${m}</a>`));
   }
 
   function inline(s, known, me) {
@@ -32,7 +32,33 @@
     return t.replace(/\u0001(\d+)\u0001/g, (_, i) => links[i]).replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
   }
 
+  // Rendering a long transcript on every frame is the slow part, so finished text is rendered once and remembered.
+  // `gen` bumps when a highlighted block arrives, so remembered text that waits on it is rendered again.
+  const memo = new Map(), hl = new Map(), hlWait = new Set();
+  let gen = 0;
+  /** Closed fenced block: highlighted html once Shiki has answered, plain until then. */
+  function highlighted(lang, src) {
+    const key = `${lang}\0${src}`;
+    if (hl.has(key)) return hl.get(key);
+    if (!hlWait.has(key) && window.md.request) {
+      hlWait.add(key);
+      window.md.request(lang, src).then((h) => { hl.set(key, h); if (hl.size > 300) hl.delete(hl.keys().next().value); }, () => hl.set(key, null))
+        .finally(() => { hlWait.delete(key); gen++; window.md.onhl?.(); });
+    }
+    return null;
+  }
+
   function render(text, known = [], me = "") {
+    const key = `${gen}\0${me}\0${known.join(",")}\0${text}`;
+    let out = memo.get(key);
+    if (out == null) {
+      out = build(text, known, me);
+      memo.set(key, out); if (memo.size > 400) memo.delete(memo.keys().next().value);
+    }
+    return out;
+  }
+
+  function build(text, known, me) {
     const lines = String(text ?? "").split("\n");
     const out = [];
     let i = 0;
@@ -42,9 +68,10 @@
       if (fence) {
         const body = []; i++;
         while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
-        i++; // closing fence; an unclosed one (still streaming) just ends the text
-        const src = body.join("\n");
-        out.push(`<pre class="code"><span class="codebtns">${fence[1].trim() ? `<span class="lang">${esc(fence[1].trim())}</span>` : ""}<button data-act="copy-code" data-code="${esc(src)}">Copy</button><button data-act="run-code" data-code="${esc(src)}">Run</button></span><code>${esc(src)}</code></pre>`);
+        const closed = i < lines.length; i++; // an unclosed fence (still streaming) just ends the text
+        const src = body.join("\n"), lang = fence[1].trim(), tok = closed && lang ? highlighted(lang.toLowerCase().split(/[\s{]/)[0], src) : null;
+        const web = /^(html?|svg)$/i.test(lang);
+        out.push(`<pre class="code"><span class="codebtns">${lang ? `<span class="lang">${esc(lang)}</span>` : ""}<button data-act="copy-code" data-code="${esc(src)}">Copy</button><button data-act="${web ? "preview-code" : "run-code"}" data-code="${esc(src)}">${web ? "Preview" : "Run"}</button></span><code${tok ? ' class="hl"' : ""}>${tok ?? esc(src)}</code></pre>`);
         continue;
       }
       const h = l.match(/^(#{1,6})\s+(.*)$/);
@@ -77,5 +104,5 @@
     return out.join("");
   }
 
-  window.md = { render, esc, mentions, linkify };
+  window.md = { render, esc, mentions, linkify, request: null, onhl: null };
 })();

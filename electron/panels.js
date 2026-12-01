@@ -1,6 +1,6 @@
 // Panels around the transcript: files, terminal, browser, git, usage, commands & tools, saved prompts, palette, find, split.
 // Plain functions that renderer.js calls; actions register into `acts`.
-S.ui = { files: false, term: false, browser: false, find: false, findAt: 0, split: null, scrollHit: false };
+S.ui = { files: false, term: false, browser: false, live: false, find: false, findAt: 0, split: null, scrollHit: false };
 S.cfg = {}; S.modelOpts = {}; S.prompts = []; S.index = {}; S.budget = { percent: false, stop: false, limit: 0 };
 S.files = { sid: null, expanded: new Set([""]), cache: {}, ed: null };
 S.terms = []; S.termCur = 0;
@@ -60,6 +60,12 @@ async function newTerm() {
   const el = document.createElement("div"); el.className = "xterm-host";
   const id = await mb.termOpen(S.cur, 80, 24);
   term.onData((d) => mb.termWrite(id, d)); term.onResize(({ cols, rows }) => mb.termResize(id, cols, rows));
+  const URL_RE = /(?:https?:\/\/|(?<![\w/.:-])(?=(?:localhost|127\.0\.0\.1):\d))[^\s"'<>)]+/g;
+  term.registerLinkProvider({ provideLinks(y, cb) {
+    const text = term.buffer.active.getLine(y - 1)?.translateToString(true) || "", out = [];
+    for (const m of text.matchAll(URL_RE)) out.push({ range: { start: { x: m.index + 1, y }, end: { x: m.index + m[0].length, y } }, text: m[0], activate: (_e, u) => openBrowserAt(/^https?:/.test(u) ? u : "http://" + u) });
+    cb(out.length ? out : undefined);
+  } });
   const t = { id, term, fit, el, opened: false, title: `shell ${S.terms.length + 1}` };
   S.terms.push(t); S.termCur = S.terms.length - 1; S.ui.term = true; render();
 }
@@ -70,7 +76,7 @@ function closeTerm(i) {
 }
 function termPanel() {
   if (!S.terms.length) setTimeout(newTerm);
-  return `<div class="termpanel"><div class="row termtabs">${S.terms.map((t, i) => `<div class="tab ${i === S.termCur ? "on" : ""}" data-act="term-tab" data-i="${i}">${icon("command-line")}<span>${esc(t.title)}</span><span class="x" data-act="term-close" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}${btn("ghost icon", "term-new", "", { icon: "plus", title: "New shell" })}<span class="grow"></span>${btn("ghost icon", "toggle-term", "", { icon: "x-mark", title: "Hide terminal" })}</div><div class="termslot"></div></div>`;
+  return `<div class="termpanel"><div class="row termtabs">${S.terms.map((t, i) => `<div class="tab ${i === S.termCur ? "on" : ""}" data-act="term-tab" data-i="${i}">${icon("command-line")}<span>${esc(t.title)}</span><span class="x" data-act="term-close" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}${btn("ghost icon", "term-new", "", { icon: "plus", title: "New shell" })}<span class="grow"></span>${btn("ghost icon", "toggle-term", "", { icon: "x-mark", title: "Hide terminal" })}</div><div class="termslot" data-keep="1"></div></div>`;
 }
 function attachTerm() {
   const slot = document.querySelector(".termslot"), t = S.terms[S.termCur];
@@ -79,11 +85,42 @@ function attachTerm() {
   if (!t.opened) { t.term.open(t.el); t.opened = true; }
   requestAnimationFrame(() => { try { t.fit.fit(); } catch {} });
 }
-mb.onTermData((id, d) => S.terms.find((t) => t.id === id)?.term.write(d));
+mb.onTermData((id, d) => {
+  S.terms.find((t) => t.id === id)?.term.write(d);
+  // A server started from "Run" prints its address: show the result in the built-in browser, once.
+  if (S.autoOpen) { const m = d.match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?[^\s\x1b"'<>)]*/); if (m) { S.autoOpen = false; openBrowserAt(m[0].replace("0.0.0.0", "localhost")); } }
+});
 mb.onTermExit((id) => { const i = S.terms.findIndex((t) => t.id === id); if (i >= 0) { S.terms[i].term.dispose(); S.terms.splice(i, 1); S.termCur = Math.max(0, Math.min(S.termCur, S.terms.length - 1)); if (!S.terms.length) S.ui.term = false; schedule(); } });
 function runInTerminal(code) {
+  S.autoOpen = true; setTimeout(() => (S.autoOpen = false), 20000);
   if (!S.ui.term || !S.terms.length) { S.ui.term = true; newTerm().then(() => mb.termWrite(S.terms.at(-1).id, code.replace(/\n?$/, "\n"))); return; }
   mb.termWrite(S.terms[S.termCur].id, code.replace(/\n?$/, "\n"));
+}
+
+// ---- shared view (teammates see the runner's terminal and browser) ------------------------------------------------------------------
+function fetchLive(s) {
+  if (s.liveBusy) return; s.liveBusy = true;
+  mb.liveGet(s.j.id).then((r) => { s.live = r; s.liveV = r.v; schedule(); }).catch(() => {}).finally(() => (s.liveBusy = false));
+}
+function livePanel(s) {
+  const l = s.live, on = s.room.live > 0, tab = S.liveTab || "term";
+  const body = !on ? `<div class="faint" style="padding:16px;font-size:12px">Nothing is shared right now.</div>`
+    : tab === "browser" ? (l?.shot ? `<div class="liveshot"><div class="liveurl trunc">${esc(l.title || l.url)}<span class="faint"> ${esc(l.url)}</span></div><img src="${esc(l.shot)}" alt=""></div>` : `<div class="faint" style="padding:16px;font-size:12px">No page is open.</div>`)
+    : `<div class="liveterm" data-keep="1"></div>`;
+  return `<div class="livepanel"><div class="row termtabs"><div class="tab ${tab === "term" ? "on" : ""}" data-act="live-tab" data-tab="term">${icon("command-line")}<span>Terminal</span></div><div class="tab ${tab === "browser" ? "on" : ""}" data-act="live-tab" data-tab="browser">${icon("globe-alt")}<span>Browser</span></div><span class="faint" style="font-size:11px;padding-left:8px">read-only</span><span class="grow"></span>${btn("ghost icon", "toggle-live", "", { icon: "x-mark", title: "Hide" })}</div>${body}</div>`;
+}
+function attachLive() {
+  const slot = document.querySelector(".liveterm"), s = sess();
+  if (!slot || !s) { if (S.liveTerm) { S.liveTerm.dispose(); S.liveTerm = null; S.liveText = null; } return; }
+  if (!S.liveTerm || S.liveTerm.element?.parentNode !== slot) {
+    S.liveTerm?.dispose();
+    S.liveTerm = new Terminal({ fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono"), fontSize: 12, disableStdin: true, cursorBlink: false, theme: termTheme(), scrollback: 2000 });
+    S.liveFit = new FitAddon.FitAddon(); S.liveTerm.loadAddon(S.liveFit); S.liveTerm.open(slot); S.liveText = null;
+    new ResizeObserver(() => { try { S.liveFit.fit(); } catch {} }).observe(slot);
+  }
+  const text = s.live?.term || "";
+  if (text !== S.liveText) { S.liveText = text; S.liveTerm.reset(); S.liveTerm.write(text); S.liveTerm.scrollToBottom(); }
+  requestAnimationFrame(() => { try { S.liveFit.fit(); } catch {} });
 }
 
 // ---- browser -------------------------------------------------------------------------------------------------------------------------
@@ -92,7 +129,7 @@ function browserPane() {
   return `<div class="browserpane"><div class="row" style="gap:4px;padding:6px 8px;border-bottom:1px solid var(--border)">
     ${btn("ghost icon", "br-back", "", { icon: "arrow-left", dis: !b.back })}${btn("ghost icon", "br-forward", "", { icon: "arrow-right", dis: !b.forward })}${btn("ghost icon", "br-reload", "", { icon: "arrow-path" })}
     <input class="input" id="br-url" data-bind="brurl" value="${esc(S.browser.input !== "" ? S.browser.input : b.url)}" placeholder="Search or enter address" autocomplete="off" style="height:30px">
-    ${btn("ghost icon", "br-external", "", { icon: "link", title: "Open in your browser" })}${btn("ghost icon", "toggle-browser", "", { icon: "x-mark", title: "Close" })}</div><div class="browserslot"></div></div>`;
+    ${btn("ghost icon", "br-external", "", { icon: "link", title: "Open in your browser" })}${btn("ghost icon", "toggle-browser", "", { icon: "x-mark", title: "Close" })}</div><div class="browserslot" data-keep="1"></div></div>`;
 }
 function openBrowserAt(url) { S.ui.browser = true; S.browser.input = ""; render(); mb.browserOpen(url); }
 mb.onBrowser((st) => { Object.assign(S.browser, st); if (document.activeElement?.id !== "br-url") { S.browser.input = ""; schedule(); } });
@@ -183,11 +220,8 @@ function controlsPopup(s, wrap) {
     <div class="col" style="gap:6px"><div class="label">Agent access</div>${seg("sess-access", LEVELS, s.access)}<div class="muted" style="font-size:12px">${levelNote(s.access)}</div></div>
     <div class="hr"></div><div class="col" style="gap:10px"><div class="label">Agent output</div>
       <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">Scrolling</div>${seg("pref-scroll", [["auto", "Automatic"], ["manual", "Manual"]], S.prefs.autoScroll ? "auto" : "manual")}<div class="muted" style="font-size:12px">Automatic follows the agent as it writes. Manual stays where you scrolled.</div></div>
-      <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">File changes</div>${seg("pref-review", [["auto", "Automatic"], ["manual", "Manual review"]], S.prefs.review)}<div class="muted" style="font-size:12px">Manual holds the next prompt until you Keep all or Undo all.</div></div>
-      <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">Agent actions</div>${seg("pref-actions", [["auto", "Automatic"], ["manual", "Ask me first"]], S.prefs.actions)}<div class="muted" style="font-size:12px">${a === "claude" ? "Ask me first lets the agent read, and asks before it edits files or runs commands." : "Asking before actions works with Claude only."}</div></div></div>
+      <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">File changes</div>${seg("pref-review", [["auto", "Automatic"], ["manual", "Manual review"]], S.prefs.review)}<div class="muted" style="font-size:12px">Manual holds the next prompt until you Keep all or Undo all.</div></div></div>
     ${s.j.role === "owner" && s.j.mode === "host" ? `<div class="hr"></div><label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-act="pref-auto-approve" ${S.prefs.autoApprove ? "checked" : ""}><span><b style="font-size:13px">Auto-approve teammates</b><div class="muted" style="font-size:12px">Teammates' prompts run without waiting for you.</div></span></label>` : ""}
-    <div class="hr"></div>
-    <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-act="cfg-plan" ${c.plan ? "checked" : ""}><span><b style="font-size:13px">Plan only</b><div class="muted" style="font-size:12px">Reads and thinks, changes nothing.</div></span></label>
     <div class="row" style="gap:12px">${a === "claude" ? `<div class="field grow"><div class="label">Max turns (0 = no limit)</div><input class="input" data-bind="cfgTurns" value="${c.turns || 0}" style="height:32px"></div>` : ""}<div class="field grow"><div class="label">Time limit (minutes)</div><input class="input" data-bind="cfgTimeout" value="${c.timeout}" style="height:32px"></div></div>
     <div class="col" style="gap:6px"><div class="label">Extra folders the agent may see</div>${c.dirs.map((d, i) => `<div class="row" style="gap:8px"><span class="trunc grow" style="font:12px var(--mono)">${esc(d)}</span><span class="x" data-act="cfg-dir-remove" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}${btn("quiet", "cfg-dir-add", "Add folder", { style: "align-self:flex-start" })}</div>
     <div class="field"><div class="label">Standing instructions (added to every prompt)</div><textarea class="input" data-bind="cfgNotes" rows="3" style="height:auto;padding:8px 12px;resize:vertical">${esc(c.notes)}</textarea></div>
@@ -265,7 +299,7 @@ async function gitRun(fn, note = "") {
 
 // ---- hooks called by renderer.js -----------------------------------------------------------------------------------------------------
 function afterRender() {
-  attachTerm(); syncBrowser();
+  attachTerm(); syncBrowser(); attachLive();
   if (S.ui.scrollHit) { S.ui.scrollHit = false; document.querySelector(".hit.cur")?.scrollIntoView({ block: "center" }); }
   const e = document.getElementById("editor"); if (e && S.files.ed && e.value !== S.files.ed.text) e.value = S.files.ed.text;
   const pal = document.getElementById("palq"); if (pal && !pal.dataset.f) { pal.dataset.f = 1; pal.focus(); }
@@ -335,7 +369,7 @@ function onOpen(s) {
   loadCfg(a).then(schedule);
   if (s.j.role !== "viewer") mb.catalog(s.j.id).then((c) => { s.localCat = c; schedule(); }).catch(() => {});
   refreshReview(s.j.id);
-  mb.setManual(s.j.id, S.prefs.actions === "manual").catch(() => {});
+  mb.setPerm(s.j.id, s.perm).catch(() => {});
   autoApprove(s);
 }
 
@@ -387,7 +421,6 @@ function tickClocks() {
 }
 function setPref(k, v) {
   S.prefs[k] = v; mb.prefsSet(S.prefs);
-  if (k === "actions") for (const s of S.sessions.values()) mb.setManual(s.j.id, v === "manual").catch(() => {});
   if (k === "autoApprove" && v) for (const s of S.sessions.values()) autoApprove(s);
   render();
 }
@@ -431,11 +464,13 @@ Object.assign(acts, {
   "br-back": () => mb.browserNav("back"), "br-forward": () => mb.browserNav("forward"), "br-reload": () => mb.browserNav("reload"), "br-external": () => mb.browserNav("external"),
   "find-next": () => stepHit(1), "find-prev": () => stepHit(-1), "find-close": () => { S.ui.find = false; render(); },
   "copy-code": (d) => copy(d.code),
+  "preview-code": (d) => { const s = sess(); if (s && runsHere(s)) { S.ui.browser = true; S.browser.input = ""; render(); mb.browserPreview(d.code).catch(fail); } else { S.err = "Only the machine running the agent has a browser here."; render(); } },
+  "toggle-live": () => { S.ui.live = !S.ui.live; if (S.ui.live) fetchLive(sess()); render(); },
+  "live-tab": (d) => { S.liveTab = d.tab; render(); },
   "run-code": (d) => { const s = sess(); if (s && runsHere(s)) runInTerminal(d.code); else S.err = "Only the machine running the agent has a terminal here."; render(); },
   "usage-rescan": () => { S.usageRep = null; scanUsage(); },
   "budget-unit": () => {},
   "budget-stop": (d, ev) => { S.budget.stop = ev.target.checked; mb.budgetSet(S.budget); },
-  "cfg-plan": (d, ev) => setCfg(sess().j.agent, { plan: ev.target.checked }),
   "cfg-dir-add": async () => { const a = sess().j.agent, f = await mb.pickFolder(null); if (f) setCfg(a, { dirs: [...(S.cfg[a]?.dirs || []), f] }); },
   "cfg-dir-remove": (d) => { const a = sess().j.agent; setCfg(a, { dirs: S.cfg[a].dirs.filter((_, i) => i !== +d.i) }); },
   "set-model": (d) => setCfg(sess().j.agent, { model: d.slug }),

@@ -79,7 +79,7 @@ async function runJob(api, agentName, prompt, ctx) {
 
   let error = null;
   try {
-    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal, manual: ctx.manual?.(), allow: ctx.allow?.() });
+    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal, perm: ctx.perm?.(), allow: ctx.allow?.() });
   } catch (e) { error = e.name === "AbortError" ? null : String(e.message || e); }
   clearInterval(beat); clearInterval(tick);
   await q; await flush();

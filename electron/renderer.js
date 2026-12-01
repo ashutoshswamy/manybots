@@ -34,7 +34,7 @@ const S = {
   acct: null, theme: { family: "manybots", mode: "system" }, server: "", history: [], platform: "", version: "",
   agents: {}, welcome: true, homeTab: "start", agent: "claude", mode: "host", folder: null, access: "files",
   link: "", name: "", code: "", hsearch: "", confirmClear: false, err: "", busyAuth: false,
-  carry: null, loggingIn: {}, prefs: { autoApprove: false, autoScroll: true, review: "auto", actions: "auto" }, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
+  carry: null, loggingIn: {}, modeMenu: false, stick: false, prefs: { autoApprove: false, autoScroll: true, review: "auto", actions: "auto" }, sessions: new Map(), tabs: [], cur: null, popup: null, linkMins: 60, update: null, focused: true, history_pos: null,
 };
 const sess = () => S.sessions.get(S.cur);
 const capital = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -176,7 +176,7 @@ const loadLinks = (sid) => { try { return JSON.parse(localStorage.getItem(`mb-li
 const saveLinks = (s) => localStorage.setItem(`mb-links-${s.j.id}`, JSON.stringify(s.links));
 const newSess = (j, name) => ({ j, me: name || S.acct?.name || "", lines: [], busy: false, archived: false, room: { watchers: 0, busy: false, runner: j.role === "owner" ? j.mid : "", members: [] },
   members: [], images: {}, proposals: [], open: new Set(), queue: [], verdict: {}, invRole: "editor", copied: false, shared: false, confirmShare: false,
-  stats: { runs: 0, input: 0, cached: 0, output: 0, ms: 0, cost: 0, hasCost: false, limits: [], ctx: null, ctxMax: null }, folder: null, access: "files", draft: "", sel: 0, willing: false, attach: [], canReview: new Set(), undoable: false, catalog: null, pending: [], links: loadLinks(j.id), warned: false, runStart: 0, byPerson: {}, lastWho: "" });
+  stats: { runs: 0, input: 0, cached: 0, output: 0, ms: 0, cost: 0, hasCost: false, limits: [], ctx: null, ctxMax: null }, folder: null, access: "files", draft: "", sel: 0, willing: false, attach: [], canReview: new Set(), undoable: false, catalog: null, pending: [], links: loadLinks(j.id), warned: false, runStart: 0, byPerson: {}, lastWho: "", perm: S.prefs.actions === "manual" ? "manual" : "edit", sending: false, share: false, live: null, liveV: 0, roomSig: "", typedAt: 0 });
 
 function addUsage(st, u) {
   st.runs++; st.input += u.input || 0; st.cached += u.cached || 0; st.output += u.output || 0; st.ms += u.ms || 0;
@@ -200,11 +200,17 @@ function onEvent(sid, e) {
     case "agent": { const l = s.lines[s.lines.length - 1]; if (l && l.k === "msg" && !l.mid && l.who === a) l.text += e.text || ""; else s.lines.push({ k: "msg", who: a, text: e.text || "", mid: null }); break; }
     case "usage": if (e.usage) addUsage(s.stats, e.usage); break;
     case "user": {
-      s.busy = !s.archived; s.lines.push({ k: "msg", who: e.who || "", text: e.text || "", mid: e.mid || null });
+      s.busy = !s.archived;
+      const mine = e.mid && e.mid === s.j.mid && s.lines.findLast((l) => l.pending && l.k === "msg" && l.text.trim() === (e.text || "").trim());
+      if (mine) { mine.pending = false; mine.who = e.who || mine.who; } else s.lines.push({ k: "msg", who: e.who || "", text: e.text || "", mid: e.mid || null });
       const h = S.history.find((x) => x.joined.id === sid); if (h && !h.title) h.title = (e.text || "").slice(0, 60);
       break;
     }
-    case "chat": s.lines.push({ k: "chat", who: e.who || "", text: e.text || "", mid: e.mid || null }); break;
+    case "chat": {
+      const mine = e.mid && e.mid === s.j.mid && s.lines.findLast((l) => l.pending && l.k === "chat" && l.text.trim() === (e.text || "").trim());
+      if (mine) { mine.pending = false; mine.who = e.who || mine.who; } else s.lines.push({ k: "chat", who: e.who || "", text: e.text || "", mid: e.mid || null });
+      break;
+    }
     case "join": {
       const who = e.who || ""; s.lines.push({ k: "note", text: `${who} joined` });
       const plain = base(who); if (!s.members.includes(plain)) s.members.push(plain);
@@ -263,10 +269,10 @@ function logHtml(s, opts = {}) {
     else if (l.k === "approval") h = approvalRow(s, l, i, readonly);
     else {
       const mentionsMe = md.mentions(esc(l.text), known, me).includes("mention me");
-      if (l.k === "chat") h = `<div class="msg chat ${mentionsMe ? "mine" : ""}">${face(l.who, "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm">${esc(l.who)}</div><div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div></div></div>`;
+      if (l.k === "chat") h = `<div class="msg chat ${mentionsMe ? "mine" : ""}${l.pending ? " pending" : ""}">${face(l.who, "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm">${esc(l.who)}</div><div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div></div></div>`;
       else {
         const isAgent = !l.mid && l.who === a, failed = l.who === "!";
-        h = `<div class="msg ${!isAgent && mentionsMe ? "mine" : ""}">${face(l.who, isAgent ? a : "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm ${failed ? "err" : isAgent ? "agent" : ""}">${failed ? "error" : esc(capital(l.who))}</div>
+        h = `<div class="msg ${!isAgent && mentionsMe ? "mine" : ""}${l.pending ? " pending" : ""}">${face(l.who, isAgent ? a : "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm ${failed ? "err" : isAgent ? "agent" : ""}">${failed ? "error" : esc(capital(l.who))}</div>
           ${isAgent || failed ? `<div class="prose">${md.render(l.text, known, me)}</div>` : `<div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div>`}</div></div>`;
       }
     }
@@ -307,6 +313,8 @@ function peopleHtml(s) {
   }).join("");
   if (s.room.watchers > 0) ppl += `<span class="muted">${s.room.watchers} watching on the web</span>`;
   if (owner && s.j.mode === "host") ppl += `<label class="toggle" title="Run teammates' prompts without asking you"><input type="checkbox" data-act="pref-auto-approve" ${S.prefs.autoApprove ? "checked" : ""}><span>Auto-approve teammates</span></label>`;
+  if (owner && runsHere(s)) ppl += `<label class="toggle" title="Teammates see your terminal and browser, read-only"><input type="checkbox" data-act="share-live" ${s.share ? "checked" : ""}><span>Share terminal &amp; browser</span></label>`;
+  if (!runsHere(s) && (s.room.live > 0 || S.ui.live)) ppl += btn("quiet", "toggle-live", S.ui.live ? "Hide shared view" : "Shared terminal & browser", { icon: "command-line", style: "height:24px;font-size:12px" });
   if (owner && s.j.mode === "host" && !s.busy && s.room.runner !== s.j.mid) ppl += btn("quiet", "control", "Take back agent", { data: ` data-action="handoff" data-mid="${s.j.mid}"`, style: "height:24px;font-size:12px" });
   if (!owner && !viewer && s.j.mode === "host") {
     const ready = S.agents[a] === "ready";
@@ -315,6 +323,16 @@ function peopleHtml(s) {
   return `<div class="people">${ppl}</div>`;
 }
 
+const MODES = [["manual", "Manual", "hand-raised"], ["edit", "Edit automatically", "code-bracket"], ["plan", "Plan", "document-text"], ["auto", "Auto", "bolt"]];
+const modeNote = (a, k) => {
+  const n = capital(a);
+  return { manual: a === "claude" ? `${n} will ask for approval before making each edit` : `${n} can read your files but not change anything`,
+    edit: `${n} will edit your files without asking`, plan: `${n} will explore the code and present a plan before editing`,
+    auto: a === "claude" ? `${n} will approve actions that pass a safety check and pause for anything risky` : `${n} will act on its own within the access level you set` }[k];
+};
+const modeButton = (s) => { const m = MODES.find((x) => x[0] === s.perm) || MODES[1]; return `<button class="btn quiet mode-btn" data-act="mode-menu" title="Mode (Shift+Tab)">${icon(m[2])}${esc(m[1])}</button>`; };
+const modeMenu = (s) => `<div class="modemenu" data-stop><div class="mh"><span>Modes</span><span class="faint"><kbd>⇧</kbd> + <kbd>tab</kbd> to switch</span></div>${MODES.map(([k, t, ic]) => `<div class="mi ${s.perm === k ? "on" : ""}" data-act="mode-pick" data-key="${k}">${icon(ic)}<div class="col grow"><b>${t}</b><span>${esc(modeNote(s.j.agent, k))}</span></div>${s.perm === k ? icon("check", "accent") : ""}</div>`).join("")}</div>`;
+function setPerm(s, k) { s.perm = k; s.modeOpen = false; mb.setPerm(s.j.id, k).catch(fail); render(); }
 function composerHtml(s, narrow) {
   if (s.archived) return "";
   const owner = s.j.role === "owner", viewer = s.j.role === "viewer", here = runsHere(s), a = s.j.agent;
@@ -328,9 +346,9 @@ function composerHtml(s, narrow) {
   const canAttach = here && !viewer && (s.j.mode === "local" || owner);
   const chips = s.attach.length ? `<div class="row" style="gap:8px;flex-wrap:wrap">${s.attach.map((p, i) => `<div class="chip">${icon("paper-clip")}<span class="trunc" style="max-width:220px">${esc(p.split(/[\\/]/).pop())}</span><span class="x" data-act="unattach" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}</div>` : "";
   const review = S.prefs.review === "manual" && s.canReview.size && !s.busy && here ? `<div class="reviewbar"><span class="grow"><b>${s.canReview.size} file change${s.canReview.size === 1 ? "" : "s"} to review</b> <span class="muted">before the next prompt</span></span>${btn("quiet", "keep-all", "Keep all", { style: "height:28px" })}${btn("quiet", "undo-last", "Undo all", { style: "height:28px" })}</div>` : "";
-  return `${picker}<div class="composer">${review}${queue}${chips}<div class="line"><div class="framed"><textarea id="prompt" rows="1" data-bind="draft" placeholder="${viewer ? "Message a teammate with @name" : `Prompt ${a}`}" spellcheck="false">${esc(s.draft)}</textarea></div>
+  return `${picker}<div class="composer">${s.modeOpen && here && !viewer ? modeMenu(s) : ""}${review}${queue}${chips}<div class="line"><div class="framed"><textarea id="prompt" rows="1" data-bind="draft" placeholder="${viewer ? "Message a teammate with @name" : `Prompt ${a}`}" spellcheck="false">${esc(s.draft)}</textarea></div>
     ${canAttach ? btn("quiet", "attach", narrow ? "" : "Attach", { icon: narrow ? "paper-clip" : null }) : ""}${btn("quiet", "popup", narrow ? "Tools" : "Commands & tools", { data: ' data-name="tools"' })}${btn("quiet", "popup", "Prompts", { data: ' data-name="prompts"' })}
-    ${s.busy && here ? `<button class="btn danger" data-act="stop" style="height:34px">${icon("stop")}Stop</button>` : btn("primary", "send", !owner && !viewer ? "Propose / send" : s.busy ? "Queue" : "Send")}</div>
+    ${here && !viewer ? modeButton(s) : ""}${s.busy && here ? `<button class="btn danger" data-act="stop" style="height:34px">${icon("stop")}Stop</button>` : btn("primary", "send", !owner && !viewer ? "Propose / send" : s.busy ? "Queue" : "Send", { dis: s.sending, cls: s.sending ? "loading" : "" })}</div>
     <div class="foot"><span class="faint grow" style="min-width:0">${hint}</span>${meter}</div></div>`;
 }
 
@@ -340,7 +358,7 @@ function sessionView(s) {
   const other = innerWidth > 1000 && S.ui.split && S.ui.split !== S.cur ? S.sessions.get(S.ui.split) : null;
   const split = other ? `<div class="splitpane"><div class="row sp-head">${logo(other.j.agent, 14)}<b class="grow trunc">${esc(tabTitle(other.j.id))}</b>${btn("ghost icon", "split-off", "", { icon: "x-mark", title: "Close split" })}</div>${logHtml(other, { readonly: true })}</div>` : "";
   return `<div class="session">${barHtml(s, narrow)}${tabs}<div class="work">${here && S.ui.files ? filesPanel(s) : ""}
-    <div class="chatcol">${S.ui.find ? findBar(s) : ""}${peopleHtml(s)}${logHtml(s)}${here && S.ui.term ? termPanel() : ""}${S.err ? `<div style="padding:0 20px 8px">${banner()}</div>` : ""}${composerHtml(s, narrow)}</div>${split}${S.ui.browser ? browserPane() : ""}</div></div>`;
+    <div class="chatcol">${S.ui.find ? findBar(s) : ""}${peopleHtml(s)}${logHtml(s)}${here && S.ui.term ? termPanel() : ""}${!here && S.ui.live ? livePanel(s) : ""}${S.err ? `<div style="padding:0 20px 8px">${banner()}</div>` : ""}${composerHtml(s, narrow)}</div>${split}${S.ui.browser ? browserPane() : ""}</div></div>`;
 }
 
 // ---- popups ---------------------------------------------------------------------------------------------------------------------------
@@ -354,9 +372,9 @@ function popup() {
   }
   const s = sess();
   if (p === "share" && s) return wrap(280, `<div class="pad"><div class="label">Links expire after</div><div class="row" style="flex-wrap:wrap;gap:4px">${LINK_TIMES.map(([m, t]) => `<button class="btn quiet ${S.linkMins === m ? "on" : ""}" data-act="link-mins" data-m="${m}" style="height:26px;font-size:12px;padding:0 8px;${S.linkMins === m ? "background:var(--raised);border-color:var(--accent)" : ""}">${t}</button>`).join("")}</div>
-    <div class="faint" style="font-size:11px">Revoke a link any time. A session still ends 24 hours after it starts.</div><div class="hr"></div>
+    <div class="faint" style="font-size:11px">Revoke links any time. A session still ends 24 hours after it starts.</div><div class="hr"></div>
     <div class="label">Invite a teammate</div>${seg("inv", [["editor", "Can edit"], ["viewer", "Watch only"]], s.invRole)}${btn("quiet", "invite", s.copied ? "Link copied" : "Copy invite link", { style: "justify-content:flex-start" })}${linkLine(s.links.invite, "Invite link")}<div class="hr"></div>
-    <div class="label">Read-only page</div>${btn("quiet", "share-web", s.shared ? "Browser link copied" : "Copy read-only link", { style: "justify-content:flex-start" })}${linkLine(s.links.web, "Read-only link")}${s.shared ? btn("quiet", "revoke-web", "Revoke link") : ""}</div>`);
+    <div class="label">Read-only page</div>${btn("quiet", "share-web", s.shared ? "Browser link copied" : "Copy read-only link", { style: "justify-content:flex-start" })}${linkLine(s.links.web, "Read-only link")}<div class="hr"></div>${btn("quiet", "revoke-all", "Revoke all links", { style: "justify-content:flex-start;color:var(--danger)" })}<div class="faint" style="font-size:11px">Stops every invite and read-only link from working. People already in the session stay.</div></div>`);
   return popupMore(p, s, wrap);
 }
 
@@ -366,23 +384,24 @@ function view() {
   const s = sess();
   return s ? sessionView(s) : homeView();
 }
+const SCROLL_NEAR = 80;
+let shown = "";
 function render() {
   const app = document.getElementById("app");
-  // carry over typed text, caret and scroll positions, because the tree is rebuilt
-  const keep = {}, active = document.activeElement;
-  app.querySelectorAll("input[id],textarea[id]").forEach((el) => (keep[el.id] = [el.value, el.selectionStart, el.selectionEnd]));
-  const focusId = active && active.id, scroll = {};
-  app.querySelectorAll("[data-scroll]").forEach((el) => (scroll[el.dataset.scroll] = [el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight]));
-  app.innerHTML = view() + popup() + (S.update ? `<div id="update"><div><span>manybots ${esc(S.update)} is available</span>${btn("primary", "get-update", "Get it", { style: "height:28px" })}${btn("ghost", "dismiss-update", "Later")}</div></div>` : "");
-  for (const id in keep) { const el = document.getElementById(id); if (el && el.value !== keep[id][0]) el.value = keep[id][0]; }
+  const log = document.getElementById("log"), stick = S.stick || (log && S.prefs.autoScroll && log.scrollHeight - log.scrollTop - log.clientHeight < SCROLL_NEAR);
+  const had = new Set(app.querySelectorAll("[data-scroll]")), at = `${S.acct ? 1 : 0}|${S.cur}`;
+  morph(app, view() + popup() + (S.update ? `<div id="update"><div><span>manybots ${esc(S.update)} is available</span>${btn("primary", "get-update", "Get it", { style: "height:28px" })}${btn("ghost", "dismiss-update", "Later")}</div></div>` : ""));
+  // Scroll offsets live on the elements and survive the patch. Only a freshly drawn scroller, or another tab's transcript, is placed.
   app.querySelectorAll("[data-scroll]").forEach((el) => {
-    const p = scroll[el.dataset.scroll];
-    el.scrollTop = !p ? (el.dataset.scroll === "log" ? el.scrollHeight : 0) : el.dataset.scroll === "log" && p[1] < 80 && S.prefs.autoScroll ? el.scrollHeight : p[0];
+    const isLog = el.dataset.scroll === "log";
+    if (!had.has(el) || (isLog && shown !== at)) el.scrollTop = isLog ? el.scrollHeight : 0;
+    else if (isLog && stick) el.scrollTop = el.scrollHeight;
   });
-  if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (keep[focusId]) try { el.setSelectionRange(keep[focusId][1], keep[focusId][2]); } catch {} } }
-  const ta = document.getElementById("prompt"); if (ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; }
-  afterRender();
+  shown = at; S.stick = false;
+  autosize(document.getElementById("prompt"));
+  afterRender(); applyLoading();
 }
+const autosize = (ta) => { if (ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; } };
 let queued = false;
 const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; render(); }); } };
 
@@ -400,7 +419,7 @@ function closeLocal(sid) {
   if (S.cur === sid) S.cur = null;
 }
 async function sendPrompt() {
-  const s = sess(); if (!s || s.archived) return;
+  const s = sess(); if (!s || s.archived || s.sending) return;
   const text = s.draft.trim(); if (!text) return;
   const m = text.match(/^@([A-Za-z0-9_]+)/);
   const chat = !!m && people(s).some((p) => p.toLowerCase() === m[1].toLowerCase() && p !== s.j.agent);
@@ -411,12 +430,22 @@ async function sendPrompt() {
     if (s.j.role === "viewer") { S.err = "This link is watch-only. Start with @name to message someone."; return render(); }
     if (s.j.mode === "local" && S.agents[s.j.agent] !== "ready") { S.err = `local mode runs ${s.j.agent} on your machine, but it is ${S.agents[s.j.agent] || "still being checked"}`; return render(); }
   }
-  S.err = ""; s.draft = ""; s.sel = 0;
+  S.err = ""; s.draft = ""; s.sel = 0; s.modeOpen = false;
   const body = chat || !s.attach.length ? text : `${text}\n\nAttached files:\n${s.attach.splice(0).join("\n")}`;
   (S.promptHist ||= []); if (!chat && S.promptHist[S.promptHist.length - 1] !== text) S.promptHist.push(text); S.hpos = null;
   if (hold) { s.queue.push(body); return render(); }
-  try { await (chat ? mb.chat(s.j.id, body) : mb.prompt(s.j.id, body)); } catch (e) { fail(e); }
-  render();
+  // Show the message and the working state at once, like any chat: the relay's echo confirms it, a failure takes it back.
+  const echo = chat || s.j.role === "owner" || s.j.mode === "local" ? { k: chat ? "chat" : "msg", who: s.me, text: body, mid: s.j.mid, pending: true } : null;
+  const wasBusy = s.busy;
+  if (echo) { s.lines.push(echo); if (!chat) s.busy = true; S.stick = true; }
+  s.sending = true; render();
+  try { await (chat ? mb.chat(s.j.id, body) : mb.prompt(s.j.id, body)); }
+  catch (e) {
+    if (echo) { s.lines = s.lines.filter((l) => l !== echo); s.busy = wasBusy; }
+    if (!s.draft) s.draft = text;
+    S.err = errMsg(e);
+  }
+  s.sending = false; render();
 }
 const copy = (t) => navigator.clipboard.writeText(t).catch(() => {});
 
@@ -494,6 +523,10 @@ const acts = {
   tool: (d) => { const s = sess(); s.open.has(d.id) ? s.open.delete(d.id) : s.open.add(d.id); render(); },
   stop: () => { mb.stop(sess().j.id); },
   send: () => sendPrompt(),
+  "mode-menu": () => { const s = sess(); s.modeOpen = !s.modeOpen; render(); },
+  "mode-pick": (d) => setPerm(sess(), d.key),
+  "share-live": (d, ev) => { const s = sess(); s.share = ev.target.checked; render(); return mb.setShare(s.j.id, s.share).catch((e) => { s.share = false; fail(e); }); },
+  "revoke-all": async () => { const s = sess(); try { await mb.revokeLinks(s.j.id); s.links = {}; saveLinks(s); s.shared = false; s.copied = false; S.err = ""; } catch (e) { S.err = errMsg(e); } render(); },
   unqueue: (d) => { sess().queue.splice(+d.i, 1); render(); },
   sugg: (d) => applySugg(+d.i),
   "get-update": () => mb.openRelease(),
@@ -501,19 +534,43 @@ const acts = {
 };
 function applySugg(i) {
   const s = sess(), list = suggestions(s); if (!list[i]) return;
-  s.draft = s.draft.replace(list[i][0].startsWith("@") ? /@[A-Za-z0-9_]*$/ : /[^\s]*$/, list[i][0] + " "); s.sel = 0; render();
+  s.draft = s.draft.replace(list[i][0].startsWith("@") ? /@[A-Za-z0-9_]*$/ : /[^\s]*$/, list[i][0] + " "); s.sel = 0; s.sugSig = "[]"; render();
   const ta = document.getElementById("prompt"); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 
+// Async actions can't be fired twice: while one is running its button shows a spinner and further clicks are ignored.
+const inflight = new Set();
+const keyOf = (el) => `${el.dataset.act}|${Object.values(el.dataset).join(",")}`;
+function applyLoading() {
+  if (!inflight.size) return;
+  document.querySelectorAll("[data-act]").forEach((el) => { if (inflight.has(keyOf(el))) { el.classList.add("loading"); el.setAttribute("aria-busy", "true"); } });
+}
 document.addEventListener("click", (ev) => {
   const a = ev.target.closest("a[data-link],a[data-path]");
   if (a) { ev.preventDefault(); if (a.dataset.link) openBrowserAt(a.dataset.link); else if (sess() && runsHere(sess())) openFile(a.dataset.path); return; }
+  const s0 = sess();
+  if (s0?.modeOpen && !ev.target.closest(".modemenu,[data-act=mode-menu]")) { s0.modeOpen = false; render(); }
   const el = ev.target.closest("[data-act]"); if (!el) return;
-  const fn = acts[el.dataset.act]; if (fn) fn(el.dataset, ev, el);
+  const fn = acts[el.dataset.act]; if (!fn) return;
+  const key = keyOf(el);
+  if (inflight.has(key) || el.disabled) return;
+  const r = fn(el.dataset, ev, el);
+  if (r && typeof r.then === "function") {
+    inflight.add(key); applyLoading();
+    r.catch(() => {}).finally(() => { inflight.delete(key); document.querySelectorAll(".loading[data-act]").forEach((x) => { if (!inflight.has(keyOf(x))) { x.classList.remove("loading"); x.removeAttribute("aria-busy"); } }); });
+  }
 });
 document.addEventListener("input", (ev) => {
   const key = ev.target.dataset && ev.target.dataset.bind; if (!key) return;
-  if (key === "draft") { const s = sess(); s.draft = ev.target.value; s.sel = 0; mb.typing(s.j.id); schedule(); return; }
+  if (key === "draft") {
+    // Typing must stay instant: only redraw when the picker's contents change, never for the keystroke itself.
+    const s = sess(); s.draft = ev.target.value;
+    const sig = JSON.stringify(suggestions(s)), moved = s.sel !== 0; s.sel = 0;
+    autosize(ev.target);
+    if (Date.now() - s.typedAt > 1000) { s.typedAt = Date.now(); mb.typing(s.j.id); }
+    if (sig !== s.sugSig || moved) { s.sugSig = sig; schedule(); }
+    return;
+  }
   if (bindHook(key, ev.target.value)) return;
   S[key] = ev.target.value;
   if (key === "hsearch") schedule();
@@ -521,9 +578,10 @@ document.addEventListener("input", (ev) => {
 document.addEventListener("keydown", (ev) => {
   if (ev.target.id === "prompt") {
     const s = sess(), list = suggestions(s);
+    if (ev.key === "Tab" && ev.shiftKey && runsHere(s) && s.j.role !== "viewer") { ev.preventDefault(); return setPerm(s, MODES[(MODES.findIndex((m) => m[0] === s.perm) + 1) % MODES.length][0]); }
     if (list.length && (ev.key === "ArrowDown" || ev.key === "ArrowUp")) { ev.preventDefault(); s.sel = (s.sel + (ev.key === "ArrowDown" ? 1 : list.length - 1)) % list.length; return render(); }
-    if (list.length && (ev.key === "Tab" || ev.key === "Enter") && !ev.shiftKey) { ev.preventDefault(); return applySugg(Math.min(s.sel, list.length - 1)); }
-    if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); return sendPrompt(); }
+    if (list.length && (ev.key === "Tab" || ev.key === "Enter") && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); return applySugg(Math.min(s.sel, list.length - 1)); }
+    if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); return sendPrompt(); }
     const h = S.promptHist || [];
     if (!list.length && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && h.length && (!s.draft || S.hpos != null)) {
       ev.preventDefault();
@@ -532,12 +590,19 @@ document.addEventListener("keydown", (ev) => {
       return render();
     }
   }
-  if (ev.key === "Escape" && S.popup) { S.popup = null; render(); }
+  if (ev.key === "Escape") { const s = sess(); if (s?.modeOpen) { s.modeOpen = false; render(); } else if (S.popup) { S.popup = null; render(); } }
 });
 
 // ---- wiring ---------------------------------------------------------------------------------------------------------------------------
 mb.onEvent((sid, ev) => { onEvent(sid, ev); schedule(); });
-mb.onRoom((sid, room) => { const s = S.sessions.get(sid); if (s) { s.room = room; if (room.busy === false && s.busy && !s.archived && s.j.role !== "viewer" && false) s.busy = false; schedule(); } });
+// Presence arrives every second; redraw only when something a person can see changed.
+mb.onRoom((sid, room) => {
+  const s = S.sessions.get(sid); if (!s) return;
+  const sig = JSON.stringify([room.runner, room.busy, room.watchers, room.live, (room.members || []).map((m) => [m.mid, m.name, m.role, m.typing, m.willing])]);
+  s.room = room;
+  if (S.ui.live && room.live !== s.liveV) fetchLive(s);
+  if (sig !== s.roomSig) { s.roomSig = sig; schedule(); }
+});
 const refreshAgents = () => mb.agents().then((a) => { S.agents = a; render(); });
 mb.onLoginDone((a) => { S.loggingIn[a] = false; refreshAgents(); });
 mb.onFocus((f) => { S.focused = f; if (f) refreshAgents(); }); // ponytail: also re-check after a terminal sign-in

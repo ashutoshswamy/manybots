@@ -1,7 +1,7 @@
 {
   "name": "manybots",
   "productName": "manybots",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Work with coding agents together",
   "author": {
     "name": "manybots",
@@ -84,6 +84,7 @@
   "dependencies": {
     "@lydell/node-pty": "^1.2.0-beta.18",
     "@xterm/addon-fit": "^0.11.0",
-    "@xterm/xterm": "^6.0.0"
+    "@xterm/xterm": "^6.0.0",
+    "shiki": "^4.6.0"
   }
 }

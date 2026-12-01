@@ -39,27 +39,36 @@ function claudeTool(name, input, cwd) {
   }
 }
 
+// perm is the owner's choice per session: manual | edit | plan | auto. `access` stays the ceiling on what any mode can touch.
+const PLAN_NOTE = "Plan only: explore, then present a plan. Do not change files or run commands that change anything.";
 function buildArgs(agent, prompt, access, aid, cfg = models.settings(agent)) {
+  const perm = cfg.manual ? "manual" : cfg.perm || "edit";
   let a;
   if (agent === "claude") {
     a = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"];
-    if (cfg.plan) a.push("--permission-mode", "plan");
-    else if (cfg.manual) {
-      // Manual approval: read-only tools run, everything else is denied and reported so the owner can allow it.
-      a.push("--permission-mode", "default", "--allowedTools", "Read", "Glob", "Grep", ...(access === "web" ? ["WebSearch", "WebFetch"] : []), ...cfg.allow);
+    const reads = ["Read", "Glob", "Grep", ...(access === "files" ? [] : ["WebSearch", "WebFetch"])];
+    if (perm === "plan") a.push("--permission-mode", "plan");
+    else if (perm === "manual") {
+      // Read-only tools run, everything else is denied and reported so the owner can allow it.
+      a.push("--permission-mode", "default", "--allowedTools", ...reads, ...cfg.allow);
+    } else if (perm === "auto") {
+      a.push("--permission-mode", "auto");
+      if (access !== "everything") a.push("--disallowedTools", "Bash", ...(access === "files" ? ["WebSearch", "WebFetch"] : []));
     } else {
       a.push("--permission-mode", access === "everything" ? "bypassPermissions" : "acceptEdits");
       if (access !== "everything") a.push("--allowedTools", CLAUDE_TOOLS[access] || CLAUDE_TOOLS.files);
     }
   } else if (agent === "antigravity") {
     a = ["-p", prompt, "--output-format", "stream-json"];
-    if (cfg.plan) a.push("--mode", "plan");
-    else a.push(...(access === "everything" ? ["--dangerously-skip-permissions"] : ["--mode", access === "web" ? "auto" : "accept-edits"]));
+    if (perm === "plan") a.push("--mode", "plan");
+    else if (perm === "manual") a.push("--mode", "default");
+    else if (access === "everything") a.push("--dangerously-skip-permissions");
+    else a.push("--mode", perm === "auto" && access === "web" ? "auto" : "accept-edits");
   } else {
     a = ["exec", "--json", "--skip-git-repo-check"];
-    if (cfg.plan) a.push("-s", "read-only");
+    if (perm === "plan" || perm === "manual") a.push("-s", "read-only");
     else if (access === "everything") a.push("--dangerously-bypass-approvals-and-sandbox");
-    else if (access === "web") a.push("-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true");
+    else if (access !== "files") a.push("-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true");
     else a.push("-s", "workspace-write");
   }
   for (const d of cfg.dirs) a.push("--add-dir", d);
@@ -80,14 +89,15 @@ function buildArgs(agent, prompt, access, aid, cfg = models.settings(agent)) {
  * Runs one prompt. `emit({text}|{tool}|{usage})` streams output; `state.aid` is the agent's own session id for resuming.
  * Resolves on success, rejects with a message. `signal` aborts (the child is killed).
  */
-async function run({ agent, cwd, prompt, access = "files", state, emit, signal, manual = false, allow = [] }) {
+async function run({ agent, cwd, prompt, access = "files", state, emit, signal, perm = "edit", allow = [] }) {
   let timeoutMin;
   const bin = find(agent);
   if (!bin) throw new Error(`${agent} not installed`);
   cwd = fs.realpathSync(cwd);
-  const cfg = { ...models.settings(agent), manual: manual && agent === "claude", allow };
+  const cfg = { ...models.settings(agent), perm, allow };
   // Standing instructions: Claude has a flag for them, the others get them in front of the prompt.
   if (cfg.notes && agent !== "claude") prompt = `${cfg.notes}\n\n${prompt}`;
+  if (perm === "plan" && agent === "codex") prompt = `${PLAN_NOTE}\n\n${prompt}`;
   timeoutMin = models.timeoutMin();
   const child = spawnBin(bin, buildArgs(agent, prompt, access, state.aid, cfg), { cwd, stdio: ["pipe", "pipe", "pipe"], signal });
   const started = Date.now();
