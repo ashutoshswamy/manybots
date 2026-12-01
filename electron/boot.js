@@ -16,5 +16,11 @@ md.onhl = () => schedule();
   AGENTS.forEach(loadCfg);
   mb.onSigninUrl((u) => { S.signinUrl = u; schedule(); });
   mb.onUpdateProgress?.((p) => { S.updating = `${p}%`; schedule(); });
+  // The interface is served by the website. A newer one is picked up on its own from the home screen; with tabs open it asks first.
+  mb.onUiUpdate(() => { if (!S.tabs.length) mb.uiReload(); else { S.uiUpdate = true; schedule(); } });
+  // Claude asks before an action in Manual and Auto mode: the question shows in the transcript until the owner answers.
+  mb.onPermission((sid, a) => { const s = S.sessions.get(sid); if (s) { s.lines.push({ k: "ask", id: a.id, tool: a.tool, input: a.input, state: "ask" }); S.stick = true; schedule(); } });
+  // After a reload the main process still holds the open sessions: take them back, their transcripts replay.
+  for (const sid of b.open || []) { try { await openJoined(await mb.reopen(sid)); } catch {} }
   mb.update().then((u) => { if (u) { S.update = u.version; render(); } });
 })();

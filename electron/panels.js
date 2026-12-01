@@ -8,7 +8,7 @@ S.browser = { url: "", title: "", back: false, forward: false, loading: false, i
 S.git = { st: null, msg: "", note: "", busy: false }; S.pal = { q: "", sel: 0 }; S.toolsTab = "commands"; S.toolsQ = "";
 S.usageRep = null; S.scanning = false; S.newPrompt = "";
 
-const lineText = (l) => (l.k === "msg" || l.k === "chat" ? l.text : l.k === "note" ? l.text : l.k === "tool" ? `${l.t.name} ${l.t.summary} ${l.t.detail}` : l.files.map((f) => f.path).join(" "));
+const lineText = (l) => (l.k === "msg" || l.k === "chat" || l.k === "note" ? l.text : l.k === "tool" ? `${l.t.name} ${l.t.summary} ${l.t.detail}` : l.k === "files" ? l.files.map((f) => f.path).join(" ") : "");
 const hasText = (hay, q) => hay.toLowerCase().includes(q.toLowerCase());
 const sessText = (s) => s.lines.map(lineText).join("\n");
 
@@ -222,6 +222,8 @@ function controlsPopup(s, wrap) {
       <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">Scrolling</div>${seg("pref-scroll", [["auto", "Automatic"], ["manual", "Manual"]], S.prefs.autoScroll ? "auto" : "manual")}<div class="muted" style="font-size:12px">Automatic follows the agent as it writes. Manual stays where you scrolled.</div></div>
       <div class="col" style="gap:4px"><div style="font-size:13px;font-weight:500">File changes</div>${seg("pref-review", [["auto", "Automatic"], ["manual", "Manual review"]], S.prefs.review)}<div class="muted" style="font-size:12px">Manual holds the next prompt until you Keep all or Undo all.</div></div></div>
     ${s.j.role === "owner" && s.j.mode === "host" ? `<div class="hr"></div><label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-act="pref-auto-approve" ${S.prefs.autoApprove ? "checked" : ""}><span><b style="font-size:13px">Auto-approve teammates</b><div class="muted" style="font-size:12px">Teammates' prompts run without waiting for you.</div></span></label>` : ""}
+    ${a === "claude" ? `<label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" data-act="cfg-fallback" ${c.fallback !== false ? "checked" : ""}><span><b style="font-size:13px">Fall back to a smaller model</b><div class="muted" style="font-size:12px">When the chosen model is busy or unavailable, carry on with a smaller one instead of failing.</div></span></label>` : ""}
+    ${a === "codex" ? `<div class="field"><div class="label">Codex profile (from config.toml, optional)</div><input class="input" data-bind="cfgProfile" value="${esc(c.profile || "")}" style="height:32px" placeholder="default"></div>` : ""}
     <div class="row" style="gap:12px">${a === "claude" ? `<div class="field grow"><div class="label">Max turns (0 = no limit)</div><input class="input" data-bind="cfgTurns" value="${c.turns || 0}" style="height:32px"></div>` : ""}<div class="field grow"><div class="label">Time limit (minutes)</div><input class="input" data-bind="cfgTimeout" value="${c.timeout}" style="height:32px"></div></div>
     <div class="col" style="gap:6px"><div class="label">Extra folders the agent may see</div>${c.dirs.map((d, i) => `<div class="row" style="gap:8px"><span class="trunc grow" style="font:12px var(--mono)">${esc(d)}</span><span class="x" data-act="cfg-dir-remove" data-i="${i}">${icon("x-mark")}</span></div>`).join("")}${btn("quiet", "cfg-dir-add", "Add folder", { style: "align-self:flex-start" })}</div>
     <div class="field"><div class="label">Standing instructions (added to every prompt)</div><textarea class="input" data-bind="cfgNotes" rows="3" style="height:auto;padding:8px 12px;resize:vertical">${esc(c.notes)}</textarea></div>
@@ -315,9 +317,10 @@ function bindHook(key, v) {
     case "palq": S.pal.q = v; S.pal.sel = 0; schedule(); return true;
     case "toolsQ": S.toolsQ = v; schedule(); return true;
     case "newPrompt": S.newPrompt = v; return true;
-    case "budgetLimit": S.budget.limit = Math.max(0, parseFloat(v) || 0); mb.budgetSet(S.budget); return true;
+    case "budgetLimit": S.budget.limit = Math.max(0, parseFloat(v) || 0); mb.budgetSet(S.budget); syncCaps(); return true;
     case "cfgTurns": if (a) mb.modelsUpdate(a, { turns: parseInt(v, 10) || 0 }).then((c) => (S.cfg[a] = c)); return true;
     case "cfgTimeout": if (a) mb.modelsUpdate(a, { timeout: parseInt(v, 10) || 10 }).then((c) => (S.cfg[a] = c)); return true;
+    case "cfgProfile": if (a) mb.modelsUpdate(a, { profile: v }).then((c) => (S.cfg[a] = c)); return true;
     case "cfgNotes": if (a) mb.modelsUpdate(a, { notes: v }).then((c) => (S.cfg[a] = c)); return true;
   }
   return false;
@@ -338,6 +341,7 @@ function onEventExtra(sid, s, e) {
     case "proposal": autoApprove(s); break;
     case "user": s.lastWho = e.who || ""; s.runStart = Date.now(); break;
     case "usage": if (e.usage) {
+      setTimeout(() => syncCap(s));
       const who = s.lastWho || "Unknown", p = (s.byPerson[who] ||= { runs: 0, tokens: 0, cost: 0 });
       p.runs++; p.tokens += (e.usage.input || 0) + (e.usage.output || 0); p.cost += e.usage.cost || 0;
       const st = s.stats, pct = st.limits.length ? Math.max(...st.limits.map((l) => l.pct)) : null;
@@ -363,13 +367,19 @@ function onEventExtra(sid, s, e) {
   }
 }
 const extrasExceeded = (cost, pct) => { const b = S.budget, u = b.percent ? pct : cost; return b.limit > 0 && u != null && u >= b.limit; };
+/** With a dollar limit that stops prompts, Claude gets what is left of it as its own hard cap for the next run. */
+function syncCap(s) {
+  const b = S.budget, left = b.stop && !b.percent && b.limit > 0 ? Math.max(0.01, +(b.limit - (s.stats.hasCost ? s.stats.cost : 0)).toFixed(4)) : 0;
+  mb.setCap(s.j.id, left).catch(() => {});
+}
+const syncCaps = () => S.sessions.forEach(syncCap);
 /** Called when a session tab opens. */
 function onOpen(s) {
   const a = s.j.agent;
   loadCfg(a).then(schedule);
   if (s.j.role !== "viewer") mb.catalog(s.j.id).then((c) => { s.localCat = c; schedule(); }).catch(() => {});
   refreshReview(s.j.id);
-  mb.setPerm(s.j.id, s.perm).catch(() => {});
+  mb.setPerm(s.j.id, s.perm).catch(() => {}); syncCap(s);
   autoApprove(s);
 }
 
@@ -397,6 +407,14 @@ function autoApprove(s) {
 }
 const allowEntry = (d) => (d.tool === "Bash" && d.input.command ? `Bash(${d.input.command})` : d.tool);
 const describeDenial = (d) => (d.tool === "Bash" ? `run \`${d.input.command || ""}\`` : d.input.file_path ? `${d.tool === "Write" ? "write" : "edit"} ${d.input.file_path}` : `use ${d.tool}`);
+/** Claude is waiting for a yes or no on one action. Allow once, allow for the rest of the session, or deny. */
+function askRow(s, l, readonly) {
+  const what = describeDenial({ tool: l.tool, input: l.input || {} });
+  const btns = (how, t, kind) => btn(kind, "perm-answer", t, { data: ` data-id="${esc(l.id)}" data-how="${how}"`, style: "height:28px" });
+  const state = l.state === "ask" && !readonly ? `<div class="row" style="gap:8px">${btns("allow", "Allow", "primary")}${btns("always", "Always allow", "quiet")}${btns("deny", "Deny", "quiet")}</div>`
+    : `<span class="faint" style="font:12px var(--ui)">${{ allowed: "Allowed", always: "Allowed for this session", denied: "Denied" }[l.state] || "Waiting for the owner"}</span>`;
+  return `<div class="proposal" style="margin-left:40px"><b style="font:500 13px var(--ui)">${capital(s.j.agent)} wants to:</b><div class="muted" style="font:12px var(--mono)">${esc(what)}</div>${state}</div>`;
+}
 function approvalRow(s, l, i, readonly) {
   const list = l.denials.map((d) => `<div class="muted" style="font:12px var(--mono)">${esc(describeDenial(d))}</div>`).join("");
   const state = l.state === "ask" && !readonly ? `<div class="row" style="gap:8px">${btn("primary", "allow-actions", "Allow and continue", { data: ` data-i="${i}"`, style: "height:28px" })}${btn("quiet", "deny-actions", "Deny", { data: ` data-i="${i}"`, style: "height:28px" })}</div>` : `<span class="faint" style="font:12px var(--ui)">${l.state === "allowed" ? "Allowed" : l.state === "denied" ? "Denied" : "Waiting for the owner"}</span>`;
@@ -481,7 +499,8 @@ Object.assign(acts, {
   "run-code": (d) => { const s = sess(); if (s && runsHere(s)) runInTerminal(d.code); else S.err = "Only the machine running the agent has a terminal here."; render(); },
   "usage-rescan": () => { S.usageRep = null; scanUsage(); },
   "budget-unit": () => {},
-  "budget-stop": (d, ev) => { S.budget.stop = ev.target.checked; mb.budgetSet(S.budget); },
+  "budget-stop": (d, ev) => { S.budget.stop = ev.target.checked; mb.budgetSet(S.budget); syncCaps(); },
+  "cfg-fallback": (d, ev) => setCfg(sess().j.agent, { fallback: ev.target.checked }),
   "cfg-dir-add": async () => { const a = sess().j.agent, f = await mb.pickFolder(null); if (f) setCfg(a, { dirs: [...(S.cfg[a]?.dirs || []), f] }); },
   "cfg-dir-remove": (d) => { const a = sess().j.agent; setCfg(a, { dirs: S.cfg[a].dirs.filter((_, i) => i !== +d.i) }); },
   "set-model": (d) => setCfg(sess().j.agent, { model: d.slug }),
@@ -507,7 +526,7 @@ acts.seg = (d) => {
   if (d.id === "pref-review") return setPref("review", d.key);
   if (d.id === "pref-actions") return setPref("actions", d.key);
   if (d.id === "pref-scroll") return setPref("autoScroll", d.key === "auto");
-  if (d.id === "budget-unit") { S.budget.percent = d.key === "pct"; mb.budgetSet(S.budget); return render(); }
+  if (d.id === "budget-unit") { S.budget.percent = d.key === "pct"; mb.budgetSet(S.budget); syncCaps(); return render(); }
   if (d.id === "tools-tab") { S.toolsTab = d.key; return render(); }
   if (d.id === "effort" && s) return setCfg(s.j.agent, { effort: d.key });
   return seg0(d);

@@ -3,6 +3,11 @@
 ## 0.1.1 - 2026-12-01
 
 ### Added
+- Live permission prompts for Claude in Manual and Auto mode: Claude asks before an action and waits for Allow, Always allow or Deny in the transcript, instead of refusing and needing a resend.
+- Claude's spend is capped by the CLI itself (`--max-budget-usd`) from the session's dollar limit, and it falls back to a smaller model when the chosen one is busy (switchable in Controls). Subagent output shows as its own "Subagent" rows. Codex can use a config profile.
+- Agents' reasoning shows as an expandable "Thinking" row (Claude thinking blocks, Codex reasoning).
+- Claude's task list (TodoWrite) shows as a checklist with done, in progress and to do.
+- Image attachments are passed to Codex as images instead of as file paths.
 - Intel Mac build (`manybots-macos-x64`), built on an Intel runner.
 - Linux AppImage (x86_64 and arm64) that updates itself without root. The deb still updates through `pkexec`, or opens the download page.
 - Automatic updates. Every release file is signed in CI with the release key (free, no Apple or Microsoft certificate). The app downloads the update, checks its sha256 and signature, installs it and restarts; if it cannot, it opens the download page.

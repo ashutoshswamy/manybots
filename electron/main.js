@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require("electron");
 const path = require("path");
+const { pathToFileURL } = require("url");
 const os = require("os");
 const store = require("./store");
 const auth = require("./auth");
@@ -37,13 +38,16 @@ function open(joined, server, name, opts = {}) {
   if (sessions.has(joined.id)) return joined.id;
   if (sessions.size >= MAX_TABS) throw new Error("Eight sessions are open. Close a tab first.");
   const api = new relay.Api(server, joined);
-  const ctx = { folder: () => s.folder, access: () => s.access, willing: () => s.willing, perm: () => s.perm, allow: () => s.allow, onDenials: (d) => send("approval", joined.id, d) };
-  const s = { api, joined, ctx, folder: opts.folder || null, access: opts.access || "files", willing: false, typed: 0, perm: opts.perm || "edit", share: false, allow: [] };
-  s.stop = runner.sessionLoop(api, joined, ctx, (ev) => {
+  const ctx = { folder: () => s.folder, access: () => s.access, willing: () => s.willing, perm: () => s.perm, allow: () => s.allow, cap: () => s.cap, ask: (a) => askOwner(s, a), onDenials: (d) => send("approval", joined.id, d) };
+  const s = { api, joined, ctx, folder: opts.folder || null, access: opts.access || "files", willing: false, typed: 0, perm: opts.perm || "edit", share: false, allow: [], cap: 0, asks: new Map() };
+  const start = () => runner.sessionLoop(api, joined, ctx, (ev) => {
     if (ev.type === "user" && ev.text) hist = history.setTitle(hist, joined.id, ev.text);
     if (ev.type === "gone") { hist = history.remove(hist, joined.id); }
     send("event", joined.id, ev);
   });
+  s.stop = start();
+  // A reloaded interface starts empty: restarting the stream replays the whole transcript to it. Runs already claimed stay claimed.
+  s.restart = () => { s.stop?.(); s.stop = start(); };
   // Presence poll: who is here, typing, running. Ends when the session does.
   s.poll = setInterval(async () => {
     try { send("room", joined.id, await api.post("presence", { typing: Date.now() - s.typed < 3000, willing: s.willing, cursor: null })); }
@@ -66,7 +70,7 @@ const info = (id) => { const { joined } = sessions.get(id); return { ...joined, 
 
 function close(sid) {
   const s = sessions.get(sid); if (!s) return;
-  s.stop?.(); clearInterval(s.poll); setShare(s, false); runner.stop(sid); sessions.delete(sid);
+  denyAsks(s, "Session closed."); s.stop?.(); clearInterval(s.poll); setShare(s, false); runner.stop(sid); sessions.delete(sid);
 }
 
 /** The owner's terminal tail and browser snapshot, pushed to the room while sharing is on (about every 1.5 s, only what changed). */
@@ -87,11 +91,35 @@ function setShare(s, on) {
     } catch {} finally { busy = false; }
   }, 1500);
 }
-const handle = (ch, fn) => ipcMain.handle(ch, (_e, ...a) => fn(...a));
+// The interface comes from the website (see loadUI), so every call is checked: only our own pages may use the bridge.
+const uiServer = () => (account?.server || DEFAULT_SERVER).replace(/\/+$/, "");
+function trusted(e) {
+  const u = e.senderFrame?.url || "";
+  if (u.startsWith(pathToFileURL(__dirname).href)) return true;
+  try { const p = new URL(u), o = new URL(uiServer()); return p.origin === o.origin && p.pathname.startsWith("/ui/"); } catch { return false; }
+}
+const handle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => { if (!trusted(e)) throw new Error("untrusted sender"); return fn(...a); });
+
+// Claude asks before an action in Manual and Auto mode. The owner answers in the window; "always" remembers it for the session.
+const allowEntry = (a) => (a.tool === "Bash" && a.input?.command ? `Bash(${a.input.command})` : a.tool);
+function askOwner(s, a) {
+  if (s.allow.includes(allowEntry(a))) return Promise.resolve({ allow: true });
+  return new Promise((res) => { s.asks.set(a.id, { res, entry: allowEntry(a) }); send("permission", s.joined.id, a); });
+}
+function denyAsks(s, message) { for (const { res } of s.asks.values()) res({ allow: false, message }); s.asks.clear(); }
+handle("permission-answer", (sid, id, decision) => {
+  const s = live(sid), q = s.asks.get(id); if (!q) return;
+  s.asks.delete(id);
+  if (decision === "always") s.allow = [...new Set([...s.allow, q.entry])];
+  q.res(decision === "deny" ? { allow: false, message: "The owner denied this action." } : { allow: true });
+});
+handle("set-cap", (sid, usd) => { live(sid).cap = Math.max(0, +usd || 0); });
+
 
 handle("boot", () => ({
   account: publicAccount(), theme: history.loadTheme(), history: hist.map(({ joined, ...e }) => ({ ...e, joined: { ...joined, token: undefined } })),
   server: account?.server || DEFAULT_SERVER, platform: process.platform, version: app.getVersion(),
+  open: [...sessions.keys()],
 }));
 handle("agents", async () => Object.fromEntries(await Promise.all(AGENTS.map(async (a) => [a, await agent.check(a).catch(() => "not logged in")]))));
 // Sign in to an agent CLI: its own login opens the browser page. Antigravity has no such command, so it needs a terminal.
@@ -159,6 +187,7 @@ handle("join", async (link, name) => {
   return info(j.id);
 });
 handle("reopen", (sid) => {
+  if (sessions.has(sid)) { sessions.get(sid).restart(); return info(sid); }
   const e = hist.find((x) => x.joined.id === sid);
   if (!e) throw new Error("session not found");
   open(e.joined, e.server, e.name);
@@ -171,7 +200,7 @@ handle("forget", (sid) => { close(sid); hist = history.remove(hist, sid); });
 handle("carry", (sid, to) => live(sid).api.post("carry", { to }));
 handle("prompt", (sid, text) => live(sid).api.send(text, false));
 handle("chat", (sid, text) => live(sid).api.send(text, true));
-handle("stop", (sid) => runner.stop(sid));
+handle("stop", (sid) => { const s = sessions.get(sid); if (s) denyAsks(s, "Stopped."); runner.stop(sid); });
 handle("typing", (sid) => { const s = sessions.get(sid); if (s) s.typed = Date.now(); });
 handle("willing", (sid, on) => { live(sid).willing = !!on; });
 handle("invite", (sid, role, minutes) => live(sid).api.invite(role, minutes));
@@ -280,6 +309,29 @@ handle("update-install", async () => {
 });
 handle("open-release", () => available && shell.openExternal(available.url));
 
+// The interface is served by the website (/ui/) so a deploy reaches every install; the copy bundled in the app is the offline fallback.
+// Only https (or localhost for development) is loaded. The page is polled for a newer version every few minutes and on focus.
+let uiVersion = null;
+const uiFetch = async () => {
+  const o = new URL(uiServer());
+  if (o.protocol !== "https:" && !/^(localhost|127\.0\.0\.1)$/.test(o.hostname)) throw new Error("insecure interface server");
+  const r = await fetch(`${o.origin}/ui/version.json`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+  if (!r.ok) throw new Error(String(r.status));
+  return (await r.json()).v;
+};
+async function loadUI() {
+  try { uiVersion = await uiFetch(); await win.loadURL(`${new URL(uiServer()).origin}/ui/index.html`); }
+  catch { uiVersion = null; await win.loadFile("index.html"); }
+}
+async function uiCheck() {
+  try {
+    const v = await uiFetch(), local = win.webContents.getURL().startsWith("file:");
+    if (v && (local || (uiVersion && v !== uiVersion))) send("ui-update", v);
+  } catch {}
+}
+handle("ui-reload", async () => { await loadUI(); });
+handle("ui-version", () => uiVersion);
+
 app.whenReady().then(() => {
   win = new BrowserWindow({
     width: 1180, height: 780, minWidth: 560, minHeight: 480, backgroundColor: "#131316",
@@ -288,8 +340,10 @@ app.whenReady().then(() => {
   });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e) => e.preventDefault());
+  win.webContents.on("did-fail-load", (_e, code, _d, _u, main) => { if (main && code !== -3 && win.webContents.getURL().startsWith("http")) win.loadFile("index.html"); }); // lost the site mid-load: fall back to the bundled copy
   win.on("focus", () => send("focus", true)); win.on("blur", () => send("focus", false));
-  win.loadFile("index.html");
+  loadUI();
+  setInterval(uiCheck, 3 * 60000); win.on("focus", uiCheck);
   win.webContents.once("did-finish-load", () => deliver(link(process.argv)));
   setTimeout(recheck, 3000); setInterval(recheck, 6 * 3600 * 1000);
 });

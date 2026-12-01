@@ -41,5 +41,6 @@ yarn-error.log*
 next-env.d.ts
 
 public/downloads/
+public/ui/
 .impeccable/
 brag-output/

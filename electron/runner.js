@@ -79,7 +79,7 @@ async function runJob(api, agentName, prompt, ctx) {
 
   let error = null;
   try {
-    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal, perm: ctx.perm?.(), allow: ctx.allow?.() });
+    await agent.run({ agent: agentName, cwd, prompt, access: ctx.access(), state: ctx.state, emit, signal: ctl.signal, perm: ctx.perm?.(), allow: ctx.allow?.(), onAsk: ctx.ask, cap: ctx.cap?.() });
   } catch (e) { error = e.name === "AbortError" ? null : String(e.message || e); }
   clearInterval(beat); clearInterval(tick);
   await q; await flush();
@@ -100,7 +100,7 @@ async function runJob(api, agentName, prompt, ctx) {
 
 /** Forwards relay events to `onEvent` and claims each addressed run at most once. */
 function sessionLoop(api, j, ctx, onEvent) {
-  const state = (ctx.state = { aid: null });
+  const state = (ctx.state ||= { aid: null }); // kept across a restart so the agent's conversation continues
   return api.events(async (ev) => {
     const canRun = j.role === "owner" || (j.role === "editor" && (j.mode === "local" || ctx.willing?.()));
     if (canRun && ev.type === "user" && ev.target === j.mid && ev.id) {

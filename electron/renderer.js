@@ -270,6 +270,7 @@ function logHtml(s, opts = {}) {
     else if (l.k === "tool") h = toolRow(s, l.t, readonly);
     else if (l.k === "files") h = filesRow(s, l, readonly);
     else if (l.k === "approval") h = approvalRow(s, l, i, readonly);
+    else if (l.k === "ask") h = askRow(s, l, readonly);
     else {
       const mentionsMe = md.mentions(esc(l.text), known, me).includes("mention me");
       if (l.k === "chat") h = `<div class="msg chat ${mentionsMe ? "mine" : ""}${l.pending ? " pending" : ""}">${face(l.who, "", imgOf(l.mid))}<div class="col grow" style="gap:2px"><div class="nm">${esc(l.who)}</div><div class="txt">${md.mentions(md.linkify(esc(l.text)), known, me)}</div></div></div>`;
@@ -393,7 +394,7 @@ function render() {
   const app = document.getElementById("app");
   const log = document.getElementById("log"), stick = S.stick || (log && S.prefs.autoScroll && log.scrollHeight - log.scrollTop - log.clientHeight < SCROLL_NEAR);
   const had = new Set(app.querySelectorAll("[data-scroll]")), at = `${S.acct ? 1 : 0}|${S.cur}`;
-  morph(app, view() + popup() + (S.update ? `<div id="update"><div><span>manybots ${esc(S.update)} is available</span>${btn("primary", "get-update", S.updating ? `Updating ${S.updating}` : mb.updateInstall ? "Update and restart" : "Get it", { style: "height:28px", dis: !!S.updating })}${btn("ghost", "dismiss-update", "Later")}</div></div>` : ""));
+  morph(app, view() + popup() + (S.update ? `<div id="update"><div><span>manybots ${esc(S.update)} is available</span>${btn("primary", "get-update", S.updating ? `Updating ${S.updating}` : mb.updateInstall ? "Update and restart" : "Get it", { style: "height:28px", dis: !!S.updating })}${btn("ghost", "dismiss-update", "Later")}</div></div>` : "") + (S.uiUpdate ? `<div id="uiupdate" style="top:${S.update ? 100 : 58}px"><div><span>A newer interface is ready. Reloading keeps your sessions.</span>${btn("primary", "ui-reload", "Reload", { style: "height:28px" })}${btn("ghost", "dismiss-ui", "Later")}</div></div>` : ""));
   // Scroll offsets live on the elements and survive the patch. Only a freshly drawn scroller, or another tab's transcript, is placed.
   app.querySelectorAll("[data-scroll]").forEach((el) => {
     const isLog = el.dataset.scroll === "log";
@@ -542,6 +543,9 @@ const acts = {
     try { await mb.updateInstall(); } catch (e) { S.err = errMsg(e); }
     S.updating = ""; render();
   },
+  "ui-reload": () => mb.uiReload(),
+  "dismiss-ui": () => { S.uiUpdate = false; render(); },
+  "perm-answer": (d) => { const l = sess().lines.find((x) => x.k === "ask" && x.id === d.id); if (l) { l.state = d.how === "deny" ? "denied" : d.how === "always" ? "always" : "allowed"; render(); mb.permissionAnswer(S.cur, d.id, d.how).catch(fail); } },
   "dismiss-update": () => { S.update = null; render(); },
 };
 function applySugg(i) {

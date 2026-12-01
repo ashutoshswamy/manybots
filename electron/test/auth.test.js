@@ -62,3 +62,26 @@ test("windows .cmd launchers go through cmd.exe with quoted arguments", () => {
     assert.equal(launch("C:\\n\\claude.exe", ["x"])[0], "C:\\n\\claude.exe");
   } finally { Object.defineProperty(process, "platform", { value: real }); }
 });
+
+test("images go to codex as -i, and a todo list reads as a checklist", () => {
+  const { imagePaths, todoDetail } = require("../agent");
+  const p = "look\n\nAttached files:\n/a/shot.PNG\n/a/notes.txt\n/b/pic.jpg";
+  assert.deepEqual(imagePaths(p), ["/a/shot.PNG", "/b/pic.jpg"]);
+  assert.deepEqual(imagePaths("no attachments"), []);
+  const a = buildArgs("codex", p, "files", null, { plan: false, perm: "edit", allow: [], dirs: [], turns: 0, notes: "", model: "", effort: "" });
+  assert.deepEqual(a.slice(a.indexOf("-i"), a.indexOf("-i") + 4), ["-i", "/a/shot.PNG", "-i", "/b/pic.jpg"]);
+  assert.equal(a.at(-1), "-");
+  assert.equal(todoDetail([{ content: "a", status: "completed" }, { content: "b", status: "in_progress" }, { content: "c", status: "pending" }]), "✓ a\n● b\n○ c");
+});
+
+test("claude gets live permission prompts, a spend cap, a fallback model and subagent text; codex gets its profile", () => {
+  const base = { plan: false, perm: "manual", allow: [], dirs: [], turns: 0, notes: "", model: "opus", effort: "" };
+  const live = buildArgs("claude", "p", "files", null, { ...base, live: true, cap: 1.25 }).join(" ");
+  assert.ok(live.includes("--input-format stream-json --permission-prompt-tool stdio"));
+  assert.ok(live.includes("--max-budget-usd 1.25") && live.includes("--fallback-model sonnet") && live.includes("--forward-subagent-text"));
+  const plain = buildArgs("claude", "p", "files", null, { ...base, model: "haiku", fallback: false }).join(" ");
+  assert.ok(!plain.includes("--input-format") && !plain.includes("--fallback-model") && !plain.includes("--max-budget-usd"));
+  assert.ok(buildArgs("codex", "p", "files", null, { ...base, profile: "work" }).join(" ").includes("-p work"));
+  const { fallbackOf } = require("../agent");
+  assert.deepEqual([fallbackOf("claude-opus-5-5"), fallbackOf("sonnet"), fallbackOf("haiku"), fallbackOf("")], ["sonnet", "haiku", null, "sonnet"]);
+});

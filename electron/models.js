@@ -23,9 +23,11 @@ const turns = (a) => parseInt(get(`turns:${a}`), 10) || 0;
 const timeoutMin = () => Math.min(120, Math.max(1, parseInt(get("timeout"), 10) || 10));
 const dirs = (a) => get(`dirs:${a}`).split("\n").filter(Boolean);
 const notes = (a) => get(`notes:${a}`);
+const fallback = (a) => get(`fallback:${a}`) !== "0"; // on unless switched off
+const profile = (a) => get(`profile:${a}`);
 
 /** Everything the controls menu reads, for one agent. */
-const settings = (a) => ({ model: chosen(a), effort: effort(a), plan: plan(a), turns: turns(a), timeout: timeoutMin(), dirs: dirs(a), notes: notes(a) });
+const settings = (a) => ({ model: chosen(a), effort: effort(a), plan: plan(a), turns: turns(a), timeout: timeoutMin(), dirs: dirs(a), notes: notes(a), fallback: fallback(a), profile: profile(a) });
 /** Apply a partial update from the UI. */
 function update(a, p) {
   if ("model" in p) put(a, p.model);
@@ -34,6 +36,8 @@ function update(a, p) {
   if ("turns" in p) put(`turns:${a}`, +p.turns > 0 ? Math.floor(p.turns) : "");
   if ("timeout" in p) put("timeout", Math.min(120, Math.max(1, Math.floor(p.timeout) || 10)));
   if ("dirs" in p) put(`dirs:${a}`, p.dirs.join("\n"));
+  if ("fallback" in p) put(`fallback:${a}`, p.fallback ? "" : "0");
+  if ("profile" in p) put(`profile:${a}`, String(p.profile).trim().replace(/[^\w.-]/g, ""));
   if ("notes" in p) put(`notes:${a}`, String(p.notes).trim());
   return settings(a);
 }

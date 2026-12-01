@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   async headers() {
-    return [{
+    return [{ source: "/ui/:path*", headers: [{ key: "Cache-Control", value: "no-cache" }] }, {
       source: "/:path*",
       headers: [
         { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },

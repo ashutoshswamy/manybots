@@ -187,8 +187,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .meter { display: flex; align-items: center; gap: 8px; flex: none; color: var(--muted); } .meter .bar5 { width: 64px; height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--c); }
 .queue { display: flex; flex-direction: column; gap: 4px; font: 12px var(--ui); }
 .sugg { margin: 0 20px 8px; padding: 4px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--border); }
-#update { position: absolute; top: 58px; left: 0; right: 0; z-index: 30; display: flex; justify-content: center; pointer-events: none; }
-#update > div { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: 13px; }
+#update, #uiupdate { position: absolute; top: 58px; left: 0; right: 0; z-index: 30; display: flex; justify-content: center; pointer-events: none; }
+#update > div, #uiupdate > div { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 16px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: 13px; }
 
 /* panels */
 .btn.ghost.on { background: var(--raised); color: var(--fg); }
