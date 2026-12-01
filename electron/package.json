@@ -67,14 +67,20 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": true,
+      "include": "build/installer.nsh"
     },
     "linux": {
       "category": "Development",
       "target": [
         "deb"
       ],
-      "artifactName": "manybots-linux-${arch}.${ext}"
+      "artifactName": "manybots-linux-${arch}.${ext}",
+      "deb": null
+    },
+    "deb": {
+      "afterRemove": "build/after-remove.sh"
     }
   },
   "devDependencies": {

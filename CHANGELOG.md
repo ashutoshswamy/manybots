@@ -12,6 +12,7 @@
 - Code blocks: Preview for html/svg in the built-in browser; `localhost:` addresses in chat and terminal open in the built-in browser, and a server started with Run opens it automatically.
 
 ### Changed
+- Uninstalling removes the app's local data (sign-in, session list, settings, scratch folders): the Windows uninstaller and `apt remove` do it, and macOS has an Uninstall button in the app. Upgrades keep the data.
 - Chat feels instant: your message and the working state appear immediately, and buttons show a loading state so actions can't be fired twice.
 - The window patches only what changed instead of rebuilding everything; typing and presence updates no longer trigger full redraws.
 - The desktop interface is now served by the website at `/ui/` and loaded by the app, so a deploy reaches every install within minutes. The copy bundled in the app is the offline fallback.

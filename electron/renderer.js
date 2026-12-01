@@ -113,7 +113,10 @@ function accountBlock() {
     <div class="row" style="gap:8px;flex-wrap:wrap">${btn("primary", "dashboard", "Dashboard")}${btn("quiet", "signout", "Sign out")}</div></div>`;
 }
 function clearBlock() {
-  if (!S.confirmClear) return `<div class="row">${btn("quiet", "clear", "Clear local data")}</div>`;
+  const mac = S.platform === "darwin" && mb.uninstall;
+  if (S.confirmUninstall) return `<div class="danger-box"><b style="color:var(--danger)">Uninstall manybots?</b><div class="muted" style="font-size:12px">This removes the app and everything it stored on this computer: sign-in, session list, usage totals, settings and scratch folders. Your project folders and your account on the website are not touched.</div>
+    <div class="row" style="gap:8px">${btn("danger", "uninstall-yes", "Uninstall")}${btn("quiet", "uninstall-no", "Cancel")}</div></div>`;
+  if (!S.confirmClear) return `<div class="row" style="gap:8px">${btn("quiet", "clear", "Clear local data")}${mac ? btn("quiet", "uninstall", "Uninstall") : ""}</div>`;
   return `<div class="danger-box"><b style="color:var(--danger)">Clear local data?</b><div class="muted" style="font-size:12px">This removes your session list, usage totals and saved settings from this computer. You stay signed in. Your project folders and your account on the website are not touched.</div>
     <div class="row" style="gap:8px">${btn("danger", "clear-yes", "Delete")}${btn("quiet", "clear-no", "Cancel")}</div></div>`;
 }
@@ -472,6 +475,9 @@ const acts = {
   signout: async () => { await mb.signout(); S.server = (await mb.boot()).server; S.acct = null; S.sessions.clear(); S.tabs = []; S.cur = null; S.history = []; S.welcome = false; render(); },
   dashboard: () => mb.openAccount(),
   clear: () => { S.confirmClear = true; render(); },
+  uninstall: () => { S.confirmUninstall = true; render(); },
+  "uninstall-no": () => { S.confirmUninstall = false; render(); },
+  "uninstall-yes": () => mb.uninstall(),
   "clear-no": () => { S.confirmClear = false; render(); },
   "clear-yes": async () => { await mb.clearLocal(); S.history = []; S.confirmClear = false; render(); },
   "home-tab": (d) => { S.homeTab = d.tab; S.err = ""; render(); },

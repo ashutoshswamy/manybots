@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell, dialog } = require("electron");
 const path = require("path");
+const os = require("os");
 const store = require("./store");
 const auth = require("./auth");
 const relay = require("./relay");
@@ -132,6 +133,17 @@ handle("redeem", async (server, input) => {
   return publicAccount();
 });
 handle("signout", () => { [...sessions.keys()].forEach(close); account = null; store.clear(); });
+// Uninstall (macOS has no uninstaller): erase local data, move the app to the Trash and quit. Project folders are not touched.
+handle("uninstall", async () => {
+  const data = [path.join(os.homedir(), ".manybots"), path.join(os.tmpdir(), "manybots"), app.getPath("userData")];
+  if (app.isPackaged && process.platform === "darwin") {
+    const bundle = path.resolve(app.getPath("exe"), "../../..");
+    if (bundle.endsWith(".app")) await shell.trashItem(bundle);
+  }
+  // The window's own files are in use until we exit, so the rest is removed just after.
+  require("child_process").spawn("sh", ["-c", 'sleep 1; for d in "$@"; do rm -rf "$d"; done', "sh", ...data], { detached: true, stdio: "ignore" }).unref();
+  app.quit();
+});
 handle("clear-local", () => { history.wipe(); models.reset(); hist = []; });
 
 handle("create", async ({ agent: a, mode, folder, access, perm }) => {
