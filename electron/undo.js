@@ -5,7 +5,7 @@ const path = require("path");
 
 // Persisted to ~/.manybots/undo.json so a restart does not lose the way back. Most recent 30 sessions are kept.
 const os = require("os");
-const file = path.join(os.homedir(), ".manybots", "undo.json");
+const file = path.join(require("./datadir"), "undo.json");
 const store = new Map(); // sid -> [{ cwd, files: Map(path -> oldText | null) }]  (null = the run created the file)
 try {
   for (const [sid, runs] of Object.entries(JSON.parse(fs.readFileSync(file, "utf8"))))

@@ -10,7 +10,7 @@ const path = require("path");
 const readline = require("readline");
 
 const KEEP_DAYS = 30, DAY_MS = 86400000;
-const cacheFile = path.join(os.homedir(), ".manybots", "providers.json");
+const cacheFile = path.join(require("./datadir"), "providers.json");
 
 /** UTC day number from an ISO timestamp such as 2026-11-17T19:34:42.153Z. */
 const dayOf = (ts) => { const t = Date.parse(ts); return Number.isNaN(t) ? null : Math.floor(t / DAY_MS); };

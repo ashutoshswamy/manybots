@@ -16,9 +16,11 @@ const MAX_BYTES = 600 * 1024 * 1024;
 /** The release file for this machine, or null when no build exists for it (for example Intel Macs). */
 function assetName() {
   const a = process.arch;
-  if (process.platform === "darwin") return a === "arm64" ? "manybots-macos-arm64.zip" : null;
+  if (process.platform === "darwin") return { arm64: "manybots-macos-arm64.zip", x64: "manybots-macos-x64.zip" }[a] || null;
   if (process.platform === "win32") return a === "x64" ? "manybots-windows-x86_64-setup.exe" : null;
-  if (process.platform === "linux") return { x64: "manybots-linux-x86_64.deb", arm64: "manybots-linux-aarch64.deb" }[a] || null;
+  if (process.platform === "linux") { // an AppImage replaces itself without root; a deb needs pkexec
+    const arch = { x64: "x86_64", arm64: "aarch64" }[a]; return arch ? `manybots-linux-${arch}.${process.env.APPIMAGE ? "AppImage" : "deb"}` : null;
+  }
   return null;
 }
 
@@ -71,6 +73,13 @@ async function apply({ file }) {
   } else if (process.platform === "win32") {
     spawn(file, ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" }).unref();
     app.quit();
+  } else if (process.env.APPIMAGE) {
+    // Written next to the old file and renamed over it, so a failure never leaves a half-written app.
+    const target = process.env.APPIMAGE, tmp = `${target}.update`;
+    fs.accessSync(path.dirname(target), fs.constants.W_OK);
+    fs.copyFileSync(file, tmp); fs.chmodSync(tmp, 0o755); fs.renameSync(tmp, target);
+    spawn(target, process.argv.slice(1), { detached: true, stdio: "ignore" }).unref();
+    app.exit(0);
   } else {
     await run("pkexec", ["dpkg", "-i", file]);
     app.relaunch(); app.exit(0);

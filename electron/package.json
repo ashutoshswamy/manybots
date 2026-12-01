@@ -41,14 +41,8 @@
       "identity": "-",
       "hardenedRuntime": false,
       "target": [
-        {
-          "target": "dmg",
-          "arch": "arm64"
-        },
-        {
-          "target": "zip",
-          "arch": "arm64"
-        }
+        "dmg",
+        "zip"
       ],
       "artifactName": "manybots-macos-${arch}.${ext}"
     },
@@ -74,7 +68,8 @@
     "linux": {
       "category": "Development",
       "target": [
-        "deb"
+        "deb",
+        "AppImage"
       ],
       "artifactName": "manybots-linux-${arch}.${ext}"
     },

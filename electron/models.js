@@ -5,7 +5,7 @@ const os = require("os");
 const path = require("path");
 const agent = require("./agent-bin");
 
-const file = path.join(os.homedir(), ".manybots", "models.json");
+const file = path.join(require("./datadir"), "models.json");
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 let cache = null;
 const all = () => (cache ||= (() => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return {}; } })());

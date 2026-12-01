@@ -113,3 +113,14 @@ test("run finds the command that starts a project, or a page to preview", () => 
   fs.mkdirSync(path.join(d, "node_modules"));
   assert.equal(runcmd.detect(d).cmd, "npm run dev");
 });
+
+test("the app keeps its own data folder and copies the Rust app's once", () => {
+  const home = tmp(), { execFileSync: run } = require("child_process");
+  fs.mkdirSync(path.join(home, ".manybots")); fs.writeFileSync(path.join(home, ".manybots", "account.json"), "{}");
+  const dir = () => run(process.execPath, ["-e", `process.stdout.write(require(${JSON.stringify(path.resolve(__dirname, "../datadir.js"))}))`], { env: { ...process.env, HOME: home, USERPROFILE: home } }).toString();
+  assert.equal(dir(), path.join(home, ".manybots-app"));
+  assert.ok(fs.existsSync(path.join(home, ".manybots-app", "account.json")));
+  fs.rmSync(path.join(home, ".manybots-app", "account.json")); dir(); // a second start does not copy again
+  assert.ok(!fs.existsSync(path.join(home, ".manybots-app", "account.json")));
+  assert.ok(fs.existsSync(path.join(home, ".manybots", "account.json"))); // the Rust app's files are left alone
+});

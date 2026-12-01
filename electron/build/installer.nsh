@@ -2,7 +2,7 @@
 ; A silent upgrade runs the old uninstaller with --updated: that must keep everything.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
-    RMDir /r "$PROFILE\.manybots"
+    RMDir /r "$PROFILE\.manybots-app"
     RMDir /r "$TEMP\manybots"
   ${endIf}
 !macroend

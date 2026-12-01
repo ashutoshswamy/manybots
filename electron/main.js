@@ -135,7 +135,7 @@ handle("redeem", async (server, input) => {
 handle("signout", () => { [...sessions.keys()].forEach(close); account = null; store.clear(); });
 // Uninstall (macOS has no uninstaller): erase local data, move the app to the Trash and quit. Project folders are not touched.
 handle("uninstall", async () => {
-  const data = [path.join(os.homedir(), ".manybots"), path.join(os.tmpdir(), "manybots"), app.getPath("userData")];
+  const data = [require("./datadir"), path.join(os.tmpdir(), "manybots"), app.getPath("userData")];
   if (app.isPackaged && process.platform === "darwin") {
     const bundle = path.resolve(app.getPath("exe"), "../../..");
     if (bundle.endsWith(".app")) await shell.trashItem(bundle);

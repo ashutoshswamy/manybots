@@ -3,6 +3,8 @@
 ## 0.1.1 - 2026-12-01
 
 ### Added
+- Intel Mac build (`manybots-macos-x64`), built on an Intel runner.
+- Linux AppImage (x86_64 and arm64) that updates itself without root. The deb still updates through `pkexec`, or opens the download page.
 - Automatic updates. Every release file is signed in CI with the release key (free, no Apple or Microsoft certificate). The app downloads the update, checks its sha256 and signature, installs it and restarts; if it cannot, it opens the download page.
 - Run button: starts the project in the working folder (npm script, Python entry file, cargo, go) in the built-in terminal, or previews an index.html in the built-in browser.
 - Modes for every agent (Manual, Edit automatically, Plan, Auto), picked from the composer or with Shift+Tab.
@@ -12,6 +14,7 @@
 - Code blocks: Preview for html/svg in the built-in browser; `localhost:` addresses in chat and terminal open in the built-in browser, and a server started with Run opens it automatically.
 
 ### Changed
+- The app keeps its data in `~/.manybots-app` and copies the Rust app's `~/.manybots` once on first run, so uninstalling one no longer removes the other's data.
 - Uninstalling removes the app's local data (sign-in, session list, settings, scratch folders): the Windows uninstaller and `apt remove` do it, and macOS has an Uninstall button in the app. Upgrades keep the data.
 - Chat feels instant: your message and the working state appear immediately, and buttons show a loading state so actions can't be fired twice.
 - The window patches only what changed instead of rebuilding everything; typing and presence updates no longer trigger full redraws.

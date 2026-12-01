@@ -3,7 +3,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const dir = path.join(os.homedir(), ".manybots");
+const dir = require("./datadir");
 const file = path.join(dir, "account.json");
 
 function load() {

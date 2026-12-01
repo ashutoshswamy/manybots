@@ -19,3 +19,19 @@ test("updates install only when the release key signed this version and file", (
   assert.equal(signedBy("0.1.2", "abc", sig), false);      // not the release key
   assert.equal(signedBy("0.1.2", "abc", "zz", raw), false);
 });
+
+test("an Intel Mac and a Linux AppImage each get their own update file", () => {
+  const { assetName } = require("../updater");
+  const set = (platform, arch, appimage) => {
+    Object.defineProperty(process, "platform", { value: platform }); Object.defineProperty(process, "arch", { value: arch });
+    if (appimage) process.env.APPIMAGE = "/x/a.AppImage"; else delete process.env.APPIMAGE;
+    return assetName();
+  };
+  const real = [process.platform, process.arch];
+  try {
+    assert.equal(set("darwin", "x64"), "manybots-macos-x64.zip");
+    assert.equal(set("darwin", "arm64"), "manybots-macos-arm64.zip");
+    assert.equal(set("linux", "x64", true), "manybots-linux-x86_64.AppImage");
+    assert.equal(set("linux", "arm64", false), "manybots-linux-aarch64.deb");
+  } finally { set(real[0], real[1]); }
+});

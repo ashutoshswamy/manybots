@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const dir = path.join(os.homedir(), ".manybots");
+const dir = require("./datadir");
 const read = (name, dflt) => { try { return JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); } catch { return dflt; } };
 const write = (name, v) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(v)); };
 

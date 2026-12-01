@@ -16,9 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, args: "--mac dmg zip" }
-          - { os: ubuntu-latest, args: "--linux deb --x64" }
-          - { os: ubuntu-24.04-arm, args: "--linux deb --arm64", system_fpm: true }  # electron-builder's bundled fpm is x86 only
+          - { os: macos-latest, args: "--mac dmg zip --arm64" }
+          - { os: macos-15-intel, args: "--mac dmg zip --x64" }  # built on Intel so the native terminal module is the x64 one
+          - { os: ubuntu-latest, args: "--linux deb AppImage --x64" }
+          - { os: ubuntu-24.04-arm, args: "--linux deb AppImage --arm64", system_fpm: true }  # electron-builder's bundled fpm is x86 only
           - { os: windows-latest, args: "--win nsis --x64" }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
