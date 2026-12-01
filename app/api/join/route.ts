@@ -2,7 +2,7 @@ import { profileImage } from "@/lib/profile";
 import { clientIp, limited } from "@/lib/redis";
 import { inviteUsable, inviteUsed, liveUser } from "@/lib/account";
 import { memberId, memberToken, verify, type Invite } from "@/lib/auth";
-import { addGuest, emit, getMeta } from "@/lib/session";
+import { addGuest, emit, getMeta, isConnected } from "@/lib/session";
 import { memberJoined, upsertUser } from "@/lib/track";
 
 export async function POST(req: Request) {
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   if (!meta.agent) return new Response("session ended", { status: 410 });
   if (meta.ownerUid === user.uid) return new Response("you own this session already", { status: 409 });
   const mid = memberId(inv.sid, user.uid);
+  if (await isConnected(inv.sid, mid)) return new Response("you are already connected from another device. One account can use one device at a time.", { status: 409 });
   const added = await addGuest(inv.sid, mid, inv.role);
   if (added === -1) return new Response("the host removed you from this session", { status: 403 });
   if (added !== 1) return new Response("session full (5 guests max)", { status: 409 });

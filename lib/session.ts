@@ -85,6 +85,12 @@ export async function updatePresence(sid: string, m: Member, state: Pick<Presenc
   return raw.map((v) => JSON.parse(v) as Presence).filter((v) => now - v.ts < 7000);
 }
 
+/** True while this member's heartbeat is fresh, so a second device is refused until the first one goes quiet (7s, same window as the roster). */
+export async function isConnected(sid: string, mid: string) {
+  const raw = await redis.hget(k(sid, "presence"), mid);
+  return !!raw && Date.now() - (JSON.parse(raw) as Presence).ts < 7000;
+}
+
 // Anonymous browser viewers have a short-lived, bounded roster separate from signed-in members.
 export async function watchPresence(sid: string, viewer: string) {
   const key = k(sid, "watchers");
