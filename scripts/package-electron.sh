@@ -8,7 +8,7 @@ mkdir -p public/downloads
 for f in "$D"/manybots-linux-*.deb "$D"/manybots-linux-*.AppImage; do
   [ -e "$f" ] || continue
   n=$(basename "$f" | sed 's/-amd64/-x86_64/; s/-x64/-x86_64/; s/-arm64/-aarch64/')
-  mv "$f" "$D/$n"
+  [ "$f" = "$D/$n" ] || mv "$f" "$D/$n"
 done
 for f in "$D"/manybots-macos-*.dmg "$D"/manybots-macos-*.zip "$D"/manybots-windows-*.exe "$D"/manybots-linux-*.deb "$D"/manybots-linux-*.AppImage; do
   [ -e "$f" ] || continue
